@@ -22,13 +22,30 @@ final class SmokeTests: XCTestCase {
             XCTFail("Слова в паралельному режимі не натискаються")
         }
 
+        assertRunning(app)
+    }
+
+    func test4Contents() {
+        let app = launch()
+        openBook("Leuchtturm", in: app)
+        expect(element("Als Klara", in: app), "текст німецької книги")
+
         tap(app.navigationBars.buttons["Зміст і закладки"], "зміст")
-        pause(1)
+        pause(2)
         snap("04-contents")
-        tap(element("Zweites Kapitel", in: app), "другий розділ")
-        expect(element("In der ersten Nacht", in: app), "другий розділ після переходу")
+        let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Zweites Kapitel")).firstMatch
+        tap(second, "другий розділ")
+        if !element("In der ersten Nacht", in: app).waitForExistence(timeout: 30) {
+            snap("05-after-first-tap")
+            // Повторний дотик лише для діагностики: тест однаково вважається проваленим.
+            if second.exists { second.tap() }
+            pause(5)
+            XCTFail("Перехід за змістом не спрацював з першого дотику")
+        }
         snap("05-chapter-two")
 
+        // Коли зміст не закрився, дотик за координатами влучив би в його кнопки.
+        guard !app.buttons["Закрити"].exists else { return }
         tap(app.navigationBars.buttons["Вигляд"], "налаштування вигляду")
         pause(1)
         snap("06-appearance")

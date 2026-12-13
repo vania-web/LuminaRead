@@ -211,7 +211,7 @@ struct ReaderView: View {
             }
         }
         .task(id: "\(settings.displayMode.rawValue)-\(settings.targetLanguage)-\(settings.provider.rawValue)") {
-            if settings.displayMode == .parallel { model.translate(segment) }
+            if settings.displayMode == .parallel { model.autoTranslate(segment) }
         }
     }
 

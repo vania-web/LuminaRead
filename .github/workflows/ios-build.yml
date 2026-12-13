@@ -25,6 +25,15 @@ jobs:
             | map(select(.key | contains("SimRuntime.iOS")))
             | sort_by(.key) | last
             | .value | map(select(.name | startswith("iPhone"))) | first | .udid')
+          # Стеки застосунку під час тестів: показують, чим зайнятий головний потік.
+          mkdir -p build/samples
+          ( while true; do
+              pid=$(pgrep -f 'LuminaRead\.app/LuminaRead' | head -1 || true)
+              if [ -n "$pid" ]; then sample "$pid" 2 -file "build/samples/$(date +%H%M%S).txt" >/dev/null 2>&1 || true; fi
+              sleep 8
+            done ) &
+          sampler=$!
+          trap 'kill $sampler 2>/dev/null || true' EXIT
           set -o pipefail
           xcodebuild test -project LuminaRead.xcodeproj -scheme LuminaRead \
             -destination "id=$udid" -resultBundlePath build/Smoke.xcresult
@@ -39,6 +48,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: build/screenshots
+          path: |
+            build/screenshots
+            build/samples
           if-no-files-found: ignore
           retention-days: 7

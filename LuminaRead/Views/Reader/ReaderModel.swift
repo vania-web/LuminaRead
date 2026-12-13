@@ -185,6 +185,14 @@ final class ReaderModel {
         pending = []
     }
 
+    /// Переклад абзацу, що з'явився на екрані. Невдалі спроби повторює лише користувач:
+    /// інакше прокручування запускало б їх знову й знову.
+    func autoTranslate(_ segment: TextSegment) {
+        syncTranslationSettings()
+        guard failures[segment.id] == nil else { return }
+        translate(segment)
+    }
+
     func translate(_ segment: TextSegment) {
         syncTranslationSettings()
         let id = segment.id
