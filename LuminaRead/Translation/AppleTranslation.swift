@@ -57,18 +57,33 @@ final class AppleTranslationBroker {
         generation += 1
     }
 
-    func nextJob(for pair: Pair) -> (id: UUID, text: String)? {
+    /// Виконує всі завдання поточної мовної пари в одній сесії.
+    @available(iOS 18.0, *)
+    func drain(using session: TranslationSession) async {
+        guard let pair = activePair else { return }
+        while let job = nextJob(for: pair) {
+            do {
+                let response = try await session.translate(job.text)
+                complete(job.id, text: response.targetText)
+            } catch {
+                fail(job.id, error: error)
+            }
+        }
+        finishedDraining()
+    }
+
+    private func nextJob(for pair: Pair) -> (id: UUID, text: String)? {
         guard let index = queue.firstIndex(where: { $0.pair == pair }) else { return nil }
         let job = queue.remove(at: index)
         running[job.id] = job
         return (job.id, job.text)
     }
 
-    func complete(_ id: UUID, text: String) {
+    private func complete(_ id: UUID, text: String) {
         running.removeValue(forKey: id)?.continuation.resume(returning: text)
     }
 
-    func fail(_ id: UUID, error: Error) {
+    private func fail(_ id: UUID, error: Error) {
         guard let job = running.removeValue(forKey: id) else { return }
         job.continuation.resume(throwing: error)
         // Якщо мову не завантажено чи пара не підтримується, не показуємо запит повторно.
@@ -77,7 +92,7 @@ final class AppleTranslationBroker {
         samePair.forEach { $0.continuation.resume(throwing: error) }
     }
 
-    func finishedDraining() {
+    private func finishedDraining() {
         isDraining = false
         scheduleIfNeeded()
     }
@@ -105,16 +120,7 @@ private struct SessionHost: ViewModifier {
         content
             .onChange(of: broker.generation, initial: true) { _, _ in update() }
             .translationTask(configuration) { session in
-                guard let pair = await broker.activePair else { return }
-                while let job = await broker.nextJob(for: pair) {
-                    do {
-                        let response = try await session.translate(job.text)
-                        await broker.complete(job.id, text: response.targetText)
-                    } catch {
-                        await broker.fail(job.id, error: error)
-                    }
-                }
-                await broker.finishedDraining()
+                await broker.drain(using: session)
             }
     }
 
