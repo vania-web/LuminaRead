@@ -17,7 +17,9 @@ open LuminaRead.xcodeproj
 xcodebuild -project LuminaRead.xcodeproj -scheme LuminaRead -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Той самий build виконує GitHub Actions (`.github/workflows/ios-build.yml`).
+Той самий build виконує GitHub Actions (`.github/workflows/ios-build.yml`), а потім
+запускає UI-тест із `LuminaReadUITests/` у симуляторі та зберігає знімки екранів
+в артефакті `screenshots`.
 Щоб запустити на iPhone, виберіть свою команду в *Signing & Capabilities* і за потреби
 змініть `PRODUCT_BUNDLE_IDENTIFIER` у `project.yml`.
 

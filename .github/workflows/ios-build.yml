@@ -7,6 +7,7 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -17,3 +18,27 @@ jobs:
         run: >
           xcodebuild -project LuminaRead.xcodeproj -scheme LuminaRead
           -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Smoke test in Simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '
+            .devices | to_entries
+            | map(select(.key | contains("SimRuntime.iOS")))
+            | sort_by(.key) | last
+            | .value | map(select(.name | startswith("iPhone"))) | first | .udid')
+          set -o pipefail
+          xcodebuild test -project LuminaRead.xcodeproj -scheme LuminaRead \
+            -destination "id=$udid" -resultBundlePath build/Smoke.xcresult
+      - name: Export screenshots
+        if: always()
+        run: |
+          if [ -d build/Smoke.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/screenshots
+          fi
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshots
+          if-no-files-found: ignore
+          retention-days: 7

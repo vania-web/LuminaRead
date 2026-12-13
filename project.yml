@@ -74,11 +74,30 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [md, markdown]
 
+  LuminaReadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: LuminaReadUITests
+    dependencies:
+      - target: LuminaRead
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.luminaread.uitests
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LuminaRead
+
 schemes:
   LuminaRead:
     build:
       targets:
         LuminaRead: all
+        LuminaReadUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - LuminaReadUITests
     run:
       config: Debug
     archive:
