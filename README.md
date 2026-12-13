@@ -14,7 +14,7 @@ open LuminaRead.xcodeproj
 Перевірка без підписування:
 
 ```sh
-xcodebuild -project LuminaRead.xcodeproj -scheme LuminaRead -destination 'generic/platform=iOS' CODE_SIGN_ALLOWED=NO build
+xcodebuild -project LuminaRead.xcodeproj -scheme LuminaRead -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
 Той самий build виконує GitHub Actions (`.github/workflows/ios-build.yml`).
