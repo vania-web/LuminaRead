@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <author><first-name>LuminaRead</first-name><last-name>Beispiel</last-name></author>
+      <book-title>Der Leuchtturm am See</book-title>
+      <lang>de</lang>
+    </title-info>
+  </description>
+  <body>
+    <section>
+      <title><p>Erstes Kapitel: Die Ankunft</p></title>
+      <p>Als Klara am späten Nachmittag in dem kleinen Dorf ankam, hing der Nebel noch immer über dem See. Der Busfahrer stellte ihren Koffer auf den nassen Weg, nickte kurz und fuhr wieder davon.</p>
+      <p>Ihre Großmutter hatte ihr einen alten Leuchtturm hinterlassen. Niemand im Dorf konnte sich erinnern, wann dort zum letzten Mal ein Licht gebrannt hatte.</p>
+      <p>„Du willst wirklich dort wohnen?“, fragte die Bäckerin und wickelte das Brot in braunes Papier. „Die Treppe knarrt, der Wind pfeift durch die Fenster, und nachts hört man seltsame Geräusche.“</p>
+      <p>Klara lächelte. „Geräusche stören mich nicht. In der Stadt war es niemals still.“</p>
+      <p>Der Weg zum Turm führte an alten Weiden vorbei. Als sie die schwere Tür öffnete, roch es nach Holz, Staub und getrocknetem Lavendel.</p>
+    </section>
+    <section>
+      <title><p>Zweites Kapitel: Das Tagebuch</p></title>
+      <p>In der ersten Nacht konnte Klara nicht schlafen. Sie nahm eine Kerze und stieg die hundertzwölf Stufen bis ganz nach oben.</p>
+      <p>Neben der großen Lampe stand eine kleine Kiste. Darin lag ein Tagebuch mit einem blauen Umschlag, und auf der ersten Seite stand in sorgfältiger Schrift: „Für den, der das Licht wieder anzündet.“</p>
+      <p>Die Großmutter hatte jeden Abend notiert, wer auf dem See unterwegs war. Fischer, Händler, einmal sogar ein Zirkus auf einem Floß. Für jeden von ihnen hatte sie die Lampe entzündet.</p>
+      <p>„Ein Licht kostet wenig“, schrieb sie, „aber wer sich verirrt hat, vergisst es nie.“</p>
+      <p>Klara blätterte weiter, bis die Kerze fast heruntergebrannt war. Draußen begann der Regen leise gegen die Scheiben zu klopfen.</p>
+    </section>
+    <section>
+      <title><p>Drittes Kapitel: Der Sturm</p></title>
+      <p>Drei Wochen später kam der Sturm. Die Wellen schlugen gegen die Felsen, und vom anderen Ufer war nichts mehr zu sehen.</p>
+      <p>Plötzlich hörte Klara ein Horn. Irgendwo da draußen war ein Boot, und es fand den Hafen nicht.</p>
+      <p>Mit zitternden Händen reinigte sie das Glas, füllte das Öl nach und entzündete den Docht. Zuerst flackerte die Flamme, dann wurde der Strahl hell und ruhig.</p>
+      <p>Eine Stunde später klopfte es an der Tür. Es war der alte Fischer Jonas, nass bis auf die Haut. „Ich dachte, dieses Licht sei für immer erloschen“, sagte er leise.</p>
+      <p>Klara stellte den Teekessel auf den Herd. Zum ersten Mal seit vielen Jahren fühlte sie sich genau am richtigen Ort.</p>
+    </section>
+  </body>
+</FictionBook>

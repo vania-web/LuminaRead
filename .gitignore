@@ -1,0 +1,8 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj
+*.xcuserstate
+.swiftpm/
+# Генерується XcodeGen з project.yml
+LuminaRead/Info.plist
