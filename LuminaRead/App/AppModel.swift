@@ -33,6 +33,7 @@ final class AppModel {
         ])
         do {
             let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema))
+            VoiceCatalog.prepare()
             return AppModel(container: container)
         } catch {
             return nil

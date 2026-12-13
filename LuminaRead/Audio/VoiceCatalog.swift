@@ -6,11 +6,40 @@ enum VoiceCatalog {
         "it": "it-IT", "pl": "pl-PL", "pt": "pt-PT", "nl": "nl-NL", "zh": "zh-CN",
     ]
 
-    /// Голоси мови: спочатку Premium та Enhanced.
+    private static let lock = NSLock()
+    private static var installed: [AVSpeechSynthesisVoice] = []
+    private static var observer: NSObjectProtocol?
+
+    /// Системний запит списку голосів блокує потік (іноді на секунди), тому він
+    /// виконується у фоні: під час запуску та коли користувач додає чи видаляє голоси.
+    static func prepare() {
+        reload()
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: nil
+        ) { _ in reload() }
+    }
+
+    private static func reload() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let voices = AVSpeechSynthesisVoice.speechVoices()
+            lock.lock()
+            installed = voices
+            lock.unlock()
+        }
+    }
+
+    private static var cachedVoices: [AVSpeechSynthesisVoice] {
+        lock.lock()
+        defer { lock.unlock() }
+        return installed
+    }
+
+    /// Голоси мови: спочатку Premium та Enhanced. Порожньо, доки список завантажується.
     static func voices(for language: String) -> [AVSpeechSynthesisVoice] {
         let prefix = String(language.prefix(2)).lowercased()
         let region = preferredRegions[prefix]
-        return AVSpeechSynthesisVoice.speechVoices()
+        return cachedVoices
             .filter { $0.language.lowercased().hasPrefix(prefix) && !$0.voiceTraits.contains(.isNoveltyVoice) }
             .sorted { first, second in
                 if first.quality.rawValue != second.quality.rawValue {
@@ -22,7 +51,9 @@ enum VoiceCatalog {
     }
 
     static func voice(for language: String, preferredID: String?) -> AVSpeechSynthesisVoice? {
-        if let preferredID, let voice = AVSpeechSynthesisVoice(identifier: preferredID) { return voice }
+        if let preferredID,
+           let voice = cachedVoices.first(where: { $0.identifier == preferredID })
+               ?? AVSpeechSynthesisVoice(identifier: preferredID) { return voice }
         let prefix = String(language.prefix(2)).lowercased()
         // Системний голос мови звучить краще за перший за абеткою, якщо поліпшених немає.
         if let best = voices(for: language).first, best.quality != .default { return best }
