@@ -32,7 +32,9 @@ final class PDFSession {
     func page(_ index: Int) -> PDFPage? {
         guard let page = document.page(at: index) else { return nil }
         if baseRotation[index] == nil {
-            baseRotation[index] = Self.readingRotation(page) ?? page.rotation
+            // Спершу матриці тексту, а коли вони нічого не кажуть (напр., текст у XObject) — символи.
+            baseRotation[index] = page.pageRef.flatMap(PDFTextDirection.rotation(of:))
+                ?? Self.readingRotation(page) ?? page.rotation
         }
         page.rotation = ((baseRotation[index] ?? 0) + (manual[index] ?? 0)) % 360
         return page

@@ -125,6 +125,7 @@ final class ReaderModel {
         textPage = index
         visibleSegment = page.firstSegment
         topSegmentChanged(to: page.firstSegment)
+        app.library.save()
     }
 
     // MARK: - Навігація
@@ -135,6 +136,7 @@ final class ReaderModel {
         visibleSegment = segment
         lastReadSegment = segment
         savePosition(segment: segment)
+        app.library.save()
         if let page = document.chapters[index].segments[safe: segment]?.pageIndex { setPDFPage(page) }
         if !pages.isEmpty { textPage = TextPaginator.index(of: index, segment: segment, in: pages) }
         requestScroll(to: segment)
@@ -224,6 +226,7 @@ final class ReaderModel {
         // «Прочитано» книга стає лише після затримки на останній сторінці.
         app.library.updatePosition(bookID: book.id, chapter: chapterIndex, segment: topSegment,
                                    progress: min(0.97, Double(page + 1) / Double(pdf.count)))
+        app.library.save()
     }
 
     func rotatePDF(by degrees: Int, allLandscape: Bool) {

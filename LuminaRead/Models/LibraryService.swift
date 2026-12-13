@@ -104,6 +104,11 @@ final class LibraryService {
         if cachedDocument?.id == id { cachedDocument = nil }
     }
 
+    /// Записує зміни одразу: система може закрити застосунок раніше за автозбереження.
+    func save() {
+        try? context.save()
+    }
+
     func updatePosition(bookID: UUID, chapter: Int, segment: Int, progress: Double) {
         guard let book = book(id: bookID) else { return }
         book.chapterIndex = chapter

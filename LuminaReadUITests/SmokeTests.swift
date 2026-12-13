@@ -132,8 +132,14 @@ final class SmokeTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.34)).press(forDuration: 1.3)
         pause(2)
         snap("18-pdf-selection-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.75)).tap()
-        pause(1)
+        let original = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Зеленим")).firstMatch
+        if original.waitForExistence(timeout: 5) {
+            original.tap()
+            pause(2)
+            snap("18a-pdf-highlighted")
+        } else {
+            XCTFail("На оригіналі PDF меню не має кольорів")
+        }
 
         tap(app.buttons["Текст"], "режим тексту")
         pause(3)
