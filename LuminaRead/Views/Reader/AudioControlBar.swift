@@ -44,6 +44,8 @@ struct AudioControlBar: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(.regularMaterial)
+        // Панель має відповідати темі читалки, а не системній.
+        .environment(\.colorScheme, settings.theme.colorScheme)
     }
 
     private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {

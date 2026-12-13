@@ -49,6 +49,7 @@ struct WordCardView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .shadow(radius: 14)
         .padding()
+        .environment(\.colorScheme, app.settings.theme.colorScheme)
         .task {
             saved = isAlreadySaved
             do {

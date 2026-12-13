@@ -10,6 +10,7 @@ enum TranslationProvider: String, CaseIterable, Identifiable {
 
 enum TranslatorError: LocalizedError {
     case appleUnavailable
+    case simulator
     case missingAPIKey
     case sameLanguage
     case invalidURL
@@ -21,6 +22,8 @@ enum TranslatorError: LocalizedError {
         switch self {
         case .appleUnavailable:
             return "Вбудований переклад Apple доступний з iOS 18. Додайте API-ключ у налаштуваннях."
+        case .simulator:
+            return "Переклад Apple не працює в симуляторі — перевірте на iPhone."
         case .missingAPIKey:
             return "Додайте API-ключ ШІ-перекладача в налаштуваннях."
         case .sameLanguage:
@@ -110,8 +113,13 @@ final class TranslationService {
 
         switch settings.provider {
         case .apple:
+            #if targetEnvironment(simulator)
+            // Інакше система показує поверх читалки власне вікно «не підтримується».
+            throw TranslatorError.simulator
+            #else
             guard #available(iOS 18.0, *) else { throw TranslatorError.appleUnavailable }
             return try await broker.translate(text, source: source, target: target)
+            #endif
         case .cloud:
             guard let key = KeychainStore.read(KeychainStore.apiKeyAccount), !key.isEmpty else {
                 throw TranslatorError.missingAPIKey

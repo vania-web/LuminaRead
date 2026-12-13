@@ -11,6 +11,7 @@ enum Formatting {
     }
 
     static func duration(_ seconds: Double) -> String {
+        if seconds > 0 && seconds < 60 { return "< 1 хв" }
         let minutes = Int(seconds / 60)
         if minutes < 60 { return "\(minutes) хв" }
         return "\(minutes / 60) год \(minutes % 60) хв"
