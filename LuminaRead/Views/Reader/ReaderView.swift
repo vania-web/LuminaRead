@@ -32,6 +32,7 @@ struct ReaderView: View {
     @State private var model: ReaderModel
     @State private var showingContents = false
     @State private var showingAppearance = false
+    @State private var showingNavigator = false
     @State private var isVisible = false
 
     init(model: ReaderModel) {
@@ -43,7 +44,21 @@ struct ReaderView: View {
     private var isListening: Bool { app.player.bookID == model.book.id }
 
     private var showsOriginalPDF: Bool {
-        model.book.format == .pdf && settings.pdfShowsOriginal && !isListening
+        model.book.format == .pdf && settings.pdfShowsOriginal && !isListening && model.pdf != nil
+    }
+
+    /// Текст гортається сторінками (а не суцільною стрічкою).
+    private var isPaged: Bool { settings.pageTurning && !showsOriginalPDF }
+
+    /// Номер поточної сторінки (від нуля) та їх кількість.
+    private var pageNumber: (index: Int, count: Int) {
+        if showsOriginalPDF { return (model.pdfPage, model.pdf?.count ?? 1) }
+        return (model.textPage, max(1, model.pages.count))
+    }
+
+    private var isOnLastPage: Bool {
+        guard model.document != nil, showsOriginalPDF || (isPaged && !model.pages.isEmpty) else { return false }
+        return pageNumber.index + 1 >= pageNumber.count
     }
 
     var body: some View {
@@ -57,15 +72,28 @@ struct ReaderView: View {
             .toolbarColorScheme(theme.colorScheme, for: .navigationBar, .tabBar)
             .toolbar { toolbarItems }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-            .sheet(isPresented: $showingContents) { ContentsSheet(model: model) }
+            .sheet(isPresented: $showingContents) {
+                ContentsSheet(model: model, originalPDF: showsOriginalPDF, paged: isPaged)
+            }
             .sheet(isPresented: $showingAppearance) {
                 AppearanceSheet(settings: app.settings)
                     .presentationDetents([.medium, .large])
             }
+            .sheet(isPresented: $showingNavigator) {
+                PageNavigatorSheet(page: pageNumber.index, count: pageNumber.count,
+                                   session: showsOriginalPDF ? model.pdf : nil, onSelect: selectPage)
+            }
             .task { await model.load() }
+            .task(id: isOnLastPage) {
+                // Коротка затримка, щоб випадковий перехід у кінець не зараховував книгу.
+                guard isOnLastPage else { return }
+                try? await Task.sleep(for: .seconds(8))
+                if !Task.isCancelled { model.reachedEndOfBook() }
+            }
             .onAppear {
                 isVisible = true
                 app.tracker.startReading(bookID: model.book.id)
+                if model.document != nil { model.reloadMarks() }
             }
             .onDisappear {
                 isVisible = false
@@ -81,14 +109,33 @@ struct ReaderView: View {
             }
             .onChange(of: app.player.segmentIndex) { _, _ in followPlayer() }
             .onChange(of: app.player.chapterIndex) { _, _ in followPlayer() }
-            .onChange(of: settings.targetLanguage) { _, _ in model.syncTranslationSettings() }
+            .onChange(of: app.player.sentenceRange) { _, _ in if isPaged { followPlayer() } }
+            .onChange(of: settings.targetLanguage) { _, _ in
+                model.syncTranslationSettings()
+                showTranslatableText()
+            }
+            .onChange(of: settings.displayMode) { _, _ in showTranslatableText() }
             .onChange(of: settings.provider) { _, _ in model.syncTranslationSettings() }
             .onChange(of: settings.pdfShowsOriginal) { _, original in model.syncAfterModeChange(showsOriginal: original) }
     }
 
     private func followPlayer() {
         guard isListening else { return }
-        model.follow(chapter: app.player.chapterIndex, segment: app.player.segmentIndex)
+        model.follow(chapter: app.player.chapterIndex, segment: app.player.segmentIndex,
+                     location: app.player.sentenceRange?.location ?? 0, paged: settings.pageTurning)
+    }
+
+    /// Переклад видно лише в тексті, тому з оригіналу PDF переходимо туди.
+    private func showTranslatableText() {
+        if showsOriginalPDF && settings.displayMode != .original { settings.pdfShowsOriginal = false }
+    }
+
+    private func selectPage(_ index: Int) {
+        if showsOriginalPDF {
+            model.turnPDF(to: index)
+        } else {
+            model.turn(to: index)
+        }
     }
 
     @ViewBuilder
@@ -101,11 +148,11 @@ struct ReaderView: View {
         } else {
             VStack(spacing: 0) {
                 if model.book.format == .pdf && !isListening { pdfModePicker }
-                if showsOriginalPDF {
-                    PDFReaderView(url: app.library.fileURL(for: model.book), page: model.pdfPage,
-                                  jump: model.pdfJump, invert: theme.isDark) { page in
-                        model.pdfPageChanged(page)
-                    }
+                if showsSameLanguageHint { sameLanguageHint }
+                if showsOriginalPDF, let session = model.pdf {
+                    originalReader(session)
+                } else if settings.pageTurning {
+                    pagedReader
                 } else {
                     textReader
                 }
@@ -134,6 +181,85 @@ struct ReaderView: View {
         .padding(.vertical, 6)
     }
 
+    // MARK: - Мова перекладу
+
+    private var showsSameLanguageHint: Bool {
+        guard let language = model.document?.languageCode, !showsOriginalPDF, !isListening,
+              settings.displayMode != .original else { return false }
+        return language.prefix(2) == settings.targetLanguage.prefix(2)
+    }
+
+    private var sameLanguageHint: some View {
+        let others = ["de", "en", "uk"].filter { $0 != settings.targetLanguage }.prefix(2)
+        return VStack(spacing: 6) {
+            Text("Книга вже цією мовою. Якою перекладати?")
+                .font(.footnote)
+                .foregroundStyle(theme.text)
+            HStack {
+                ForEach(Array(others), id: \.self) { code in
+                    Button(TranslationLanguage.name(for: code)) { settings.targetLanguage = code }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Сторінки
+
+    private func originalReader(_ session: PDFSession) -> some View {
+        PDFReaderView(
+            session: session,
+            page: model.pdfPage,
+            revision: model.pdfRevision,
+            invert: theme.isDark,
+            marks: model.pdfMarks,
+            background: UIColor(theme.background),
+            onTurn: { model.turnPDF(to: $0) },
+            onHighlight: { page, range, color, text in
+                model.highlightPDF(page: page, range: range, color: color, text: text)
+            },
+            onRemoveHighlight: { model.removePDFHighlights(page: $0, range: $1) }
+        )
+    }
+
+    private var pagedReader: some View {
+        GeometryReader { geometry in
+            let layout = PageLayout(
+                width: geometry.size.width - settings.margin * 2,
+                height: geometry.size.height - TextPageView.verticalPadding * 2,
+                font: settings.font, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing,
+                parallel: settings.displayMode == .parallel)
+            Group {
+                if model.pages.isEmpty {
+                    ProgressView("Розкладаємо на сторінки…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    PageCurl(
+                        count: model.pages.count,
+                        index: min(model.textPage, model.pages.count - 1),
+                        contentKey: "\(model.pagesRevision)|\(theme.rawValue)|\(settings.margin)",
+                        makePage: makeTextPage,
+                        onTurn: { model.turn(to: $0) })
+                }
+            }
+            .task(id: layout) { await model.paginate(layout) }
+        }
+        .onAppear { model.syncTextPage() }
+    }
+
+    private func makeTextPage(_ index: Int) -> NumberedPage {
+        let content = model.pages[safe: index].map { page in
+            AnyView(TextPageView(model: model, app: app, page: page).environment(app.settings))
+        }
+        return HostedPage(pageNumber: index, background: UIColor(theme.background),
+                          content: content ?? AnyView(theme.background))
+    }
+
+    // MARK: - Суцільна стрічка
+
     private var textReader: some View {
         @Bindable var model = self.model
         return ScrollViewReader { proxy in
@@ -145,7 +271,9 @@ struct ReaderView: View {
                                 .foregroundStyle(.secondary)
                         }
                         ForEach(chapter.segments) { segment in
-                            row(segment, in: chapter)
+                            ReaderRow(model: model, app: app, segment: segment, chapter: chapter.id,
+                                      slice: NSRange(location: 0, length: segment.text.utf16.count))
+                                .id(segment.id)
                         }
                         chapterNavigation
                     }
@@ -169,60 +297,6 @@ struct ReaderView: View {
             }
         }
         .id(model.chapterIndex)
-    }
-
-    private func row(_ segment: TextSegment, in chapter: BookChapter) -> some View {
-        let isSpoken = isListening && app.player.chapterIndex == chapter.id && app.player.segmentIndex == segment.id
-        return SegmentView(
-            segment: segment,
-            wordRanges: settings.displayMode == .original ? [] : model.wordRanges(for: segment),
-            translation: model.translations[segment.id],
-            isTranslating: model.pending.contains(segment.id),
-            failure: model.failures[segment.id],
-            isRevealed: model.revealed.contains(segment.id),
-            highlight: isSpoken ? SpeechHighlight(sentence: app.player.sentenceRange, word: app.player.wordRange) : nil,
-            onReveal: {
-                app.tracker.userInteracted()
-                model.revealed.insert(segment.id)
-                model.translate(segment)
-            },
-            onHide: { model.revealed.remove(segment.id) },
-            onRetry: { model.translate(segment) },
-            onWord: { range in select(range, in: segment) }
-        )
-        .id(segment.id)
-        .contextMenu {
-            Button { model.listen(from: segment.id) } label: {
-                Label("Слухати звідси", systemImage: "headphones")
-            }
-            Button { model.addBookmark(segment: segment.id) } label: {
-                Label("Додати закладку", systemImage: "bookmark")
-            }
-            Button { UIPasteboard.general.string = segment.text } label: {
-                Label("Скопіювати", systemImage: "doc.on.doc")
-            }
-            if settings.displayMode != .original {
-                Button {
-                    model.revealed.insert(segment.id)
-                    model.retranslate(segment)
-                } label: {
-                    Label("Перекласти заново", systemImage: "arrow.triangle.2.circlepath")
-                }
-            }
-        }
-        .task(id: "\(settings.displayMode.rawValue)-\(settings.targetLanguage)-\(settings.provider.rawValue)") {
-            if settings.displayMode == .parallel { model.autoTranslate(segment) }
-        }
-    }
-
-    private func select(_ range: NSRange, in segment: TextSegment) {
-        let source = segment.text as NSString
-        guard range.location + range.length <= source.length else { return }
-        let sentence = TextTools.sentenceRanges(in: segment.text)
-            .first { NSLocationInRange(range.location, $0) }
-            .map { source.substring(with: $0) } ?? segment.text
-        app.tracker.userInteracted()
-        withAnimation { model.selectedWord = WordSelection(word: source.substring(with: range), sentence: sentence) }
     }
 
     private var chapterNavigation: some View {
@@ -249,6 +323,8 @@ struct ReaderView: View {
         .id(-1)
     }
 
+    // MARK: - Панелі
+
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -271,16 +347,30 @@ struct ReaderView: View {
 
     private var displayMenu: some View {
         @Bindable var settings = app.settings
+        // Найчастіші мови — одразу в меню, решта — у вкладеному списку.
+        var quick = ["uk", "de", "en", "pl"]
+        if !quick.contains(settings.targetLanguage) { quick.append(settings.targetLanguage) }
         return Menu {
+            if showsOriginalPDF {
+                Button {
+                    if settings.displayMode == .original { settings.displayMode = .parallel }
+                    settings.pdfShowsOriginal = false
+                } label: {
+                    Label("Перекласти (відкрити текст)", systemImage: "character.book.closed")
+                }
+            }
+            Picker("Мова перекладу", selection: $settings.targetLanguage) {
+                ForEach(quick, id: \.self) { Text(TranslationLanguage.name(for: $0)).tag($0) }
+            }
+            Picker("Інші мови", selection: $settings.targetLanguage) {
+                ForEach(TranslationLanguage.all) { Text($0.name).tag($0.code) }
+            }
+            .pickerStyle(.menu)
             Picker("Режим", selection: $settings.displayMode) {
                 ForEach(ReaderDisplayMode.allCases) { mode in
                     Label(mode.title, systemImage: mode.symbol).tag(mode)
                 }
             }
-            Picker("Мова перекладу", selection: $settings.targetLanguage) {
-                ForEach(TranslationLanguage.all) { Text($0.name).tag($0.code) }
-            }
-            .pickerStyle(.menu)
             Button { model.translateChapter() } label: {
                 Label("Перекласти весь розділ", systemImage: "square.and.arrow.down")
             }
@@ -294,6 +384,17 @@ struct ReaderView: View {
     private var bottomBar: some View {
         if isListening {
             AudioControlBar(language: model.document?.languageCode ?? "en")
+        } else if model.document != nil && (showsOriginalPDF || isPaged) {
+            PageBar(
+                page: pageNumber.index,
+                count: pageNumber.count,
+                isBookmarked: !model.visibleBookmarks(originalPDF: showsOriginalPDF, paged: isPaged).isEmpty,
+                onRotate: showsOriginalPDF ? { model.rotatePDF(by: $0, allLandscape: $1) } : nil,
+                onSelect: selectPage,
+                onBookmark: { model.toggleBookmark(originalPDF: showsOriginalPDF, paged: isPaged) },
+                onNavigator: { showingNavigator = true }
+            )
+            .environment(\.colorScheme, theme.colorScheme)
         }
     }
 }

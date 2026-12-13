@@ -2,30 +2,37 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Зміст і закладки.
+/// Зміст, закладки та виділення.
 struct ContentsSheet: View {
     let model: ReaderModel
+    let originalPDF: Bool
+    let paged: Bool
+
+    private enum ContentsTab: String, CaseIterable, Identifiable {
+        case contents = "Зміст"
+        case bookmarks = "Закладки"
+        case highlights = "Виділення"
+
+        var id: String { rawValue }
+    }
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var context
-    @Query(sort: \Bookmark.createdAt, order: .reverse) private var allBookmarks: [Bookmark]
-    @State private var showsBookmarks = false
-
-    private var bookmarks: [Bookmark] {
-        allBookmarks.filter { $0.bookID == model.book.id }
-    }
+    @State private var section = ContentsTab.contents
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Розділ", selection: $showsBookmarks) {
-                    Text("Зміст").tag(false)
-                    Text("Закладки").tag(true)
+                Picker("Розділ", selection: $section) {
+                    ForEach(ContentsTab.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .padding()
 
-                if showsBookmarks { bookmarkList } else { chapterList }
+                switch section {
+                case .contents: chapterList
+                case .bookmarks: bookmarkList
+                case .highlights: highlightList
+                }
             }
             .navigationTitle(model.book.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -35,8 +42,8 @@ struct ContentsSheet: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        model.addBookmark(segment: model.topSegment)
-                        showsBookmarks = true
+                        model.addBookmarkHere(originalPDF: originalPDF, paged: paged)
+                        section = .bookmarks
                     } label: {
                         Label("Закладка тут", systemImage: "bookmark.fill")
                     }
@@ -65,30 +72,70 @@ struct ContentsSheet: View {
 
     @ViewBuilder
     private var bookmarkList: some View {
-        if bookmarks.isEmpty {
+        if model.bookmarks.isEmpty {
             ContentUnavailableView("Закладок ще немає", systemImage: "bookmark",
-                                   description: Text("Утримуйте абзац, щоб додати закладку."))
+                                   description: Text("Торкніться прапорця внизу сторінки."))
         } else {
             List {
-                ForEach(bookmarks) { bookmark in
+                ForEach(model.bookmarks) { bookmark in
                     Button {
-                        model.go(toChapter: bookmark.chapterIndex, segment: bookmark.segmentIndex)
+                        model.open(bookmark)
                         dismiss()
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(model.document?.chapters[safe: bookmark.chapterIndex]?.title ?? "")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(bookmark.snippet).lineLimit(3).foregroundStyle(.primary)
-                        }
+                        row(title: title(chapter: bookmark.chapterIndex, page: bookmark.pageIndex),
+                            text: bookmark.snippet, color: nil)
                     }
                 }
                 .onDelete { offsets in
-                    let current = bookmarks
-                    offsets.compactMap { current[safe: $0] }.forEach { context.delete($0) }
+                    let current = model.bookmarks
+                    offsets.compactMap { current[safe: $0] }.forEach { model.delete($0) }
                 }
             }
             .listStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    private var highlightList: some View {
+        if model.highlights.isEmpty {
+            ContentUnavailableView("Виділень ще немає", systemImage: "highlighter",
+                                   description: Text("Утримуйте слово, розтягніть виділення та оберіть колір."))
+        } else {
+            List {
+                ForEach(model.highlights) { highlight in
+                    Button {
+                        model.open(highlight)
+                        dismiss()
+                    } label: {
+                        row(title: title(chapter: highlight.chapterIndex, page: highlight.pageIndex),
+                            text: highlight.snippet, color: Color(uiColor: highlight.color.uiColor))
+                    }
+                }
+                .onDelete { offsets in
+                    let current = model.highlights
+                    offsets.compactMap { current[safe: $0] }.forEach { model.delete($0) }
+                }
+            }
+            .listStyle(.plain)
+        }
+    }
+
+    private func title(chapter: Int, page: Int?) -> String {
+        if let page { return "Сторінка PDF \(page + 1)" }
+        return model.document?.chapters[safe: chapter]?.title ?? ""
+    }
+
+    private func row(title: String, text: String, color: Color?) -> some View {
+        HStack(spacing: 10) {
+            if let color {
+                Capsule().fill(color).frame(width: 5)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.caption).foregroundStyle(.secondary)
+                if !text.isEmpty {
+                    Text(text).lineLimit(3).foregroundStyle(.primary)
+                }
+            }
         }
     }
 }
@@ -124,6 +171,9 @@ struct AppearanceSheet: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+            Section("Сторінки") {
+                Toggle("Гортати сторінками", isOn: $settings.pageTurning)
             }
             Section("Шрифт") {
                 Picker("Гарнітура", selection: $settings.font) {

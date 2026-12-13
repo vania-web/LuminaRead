@@ -121,6 +121,8 @@ final class AppSettings {
     var yearlyBookGoal: Int { didSet { defaults.set(yearlyBookGoal, forKey: "yearlyBookGoal") } }
     var libraryShowsGrid: Bool { didSet { defaults.set(libraryShowsGrid, forKey: "libraryShowsGrid") } }
     var pdfShowsOriginal: Bool { didSet { defaults.set(pdfShowsOriginal, forKey: "pdfShowsOriginal") } }
+    /// Книга гортається сторінками з анімацією; інакше — суцільна стрічка.
+    var pageTurning: Bool { didSet { defaults.set(pageTurning, forKey: "pageTurning") } }
 
     init() {
         let d = UserDefaults.standard
@@ -142,5 +144,6 @@ final class AppSettings {
         yearlyBookGoal = d.object(forKey: "yearlyBookGoal") as? Int ?? 12
         libraryShowsGrid = d.object(forKey: "libraryShowsGrid") as? Bool ?? true
         pdfShowsOriginal = d.object(forKey: "pdfShowsOriginal") as? Bool ?? true
+        pageTurning = d.object(forKey: "pageTurning") as? Bool ?? true
     }
 }

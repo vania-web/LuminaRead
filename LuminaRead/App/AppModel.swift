@@ -29,7 +29,7 @@ final class AppModel {
     static func make() -> AppModel? {
         let schema = Schema([
             BookRecord.self, Bookmark.self, SavedWord.self,
-            CachedTranslation.self, ReadingSession.self, AchievementRecord.self,
+            CachedTranslation.self, ReadingSession.self, AchievementRecord.self, Highlight.self,
         ])
         do {
             let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema))
@@ -72,6 +72,11 @@ final class AppModel {
 
     func bootstrap() async {
         await library.installSamplesIfNeeded()
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugPDF"), let url = try? DebugSample.pdf() {
+            _ = try? await library.importBook(from: url)
+        }
+        #endif
         achievements.evaluate()
     }
 

@@ -2,99 +2,154 @@ import PDFKit
 import SwiftUI
 import UIKit
 
-/// Оригінальні сторінки PDF: векторний рендеринг, масштабування, мініатюри, нічний режим.
-struct PDFReaderView: UIViewRepresentable {
-    let url: URL
+/// Виділення на сторінці оригіналу.
+struct PDFMark: Equatable {
     let page: Int
-    /// Збільшується, коли треба перейти на `page` ззовні (зміст, закладки).
-    let jump: Int
-    let invert: Bool
-    let onPageChange: (Int) -> Void
+    let range: NSRange
+    let color: HighlightColor
+}
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+/// Відкритий PDF: сторінки з виправленим поворотом.
+@MainActor
+final class PDFSession {
+    private let document: PDFDocument
+    private let key: String
+    /// Поворот, заданий користувачем, поверх автоматичного.
+    private var manual: [Int: Int]
+    private var baseRotation: [Int: Int] = [:]
+    private(set) var revision = 0
 
-    func makeUIView(context: Context) -> PDFContainerView {
-        let view = PDFContainerView()
-        view.pdfView.document = PDFDocument(url: url)
-        context.coordinator.jump = jump
-        context.coordinator.onPageChange = onPageChange
-        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.pageChanged(_:)),
-                                               name: .PDFViewPageChanged, object: view.pdfView)
-        let initialPage = page
-        let coordinator = context.coordinator
-        DispatchQueue.main.async {
-            view.show(page: initialPage)
-            coordinator.isReady = true
-        }
-        return view
+    init?(url: URL, bookID: UUID) {
+        guard let document = PDFDocument(url: url) else { return nil }
+        self.document = document
+        key = "pdfRotation-\(bookID.uuidString)"
+        let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: Int] ?? [:]
+        manual = Dictionary(uniqueKeysWithValues: stored.compactMap { item in Int(item.key).map { ($0, item.value) } })
     }
 
-    func updateUIView(_ view: PDFContainerView, context: Context) {
-        context.coordinator.onPageChange = onPageChange
-        view.setInverted(invert)
-        if context.coordinator.jump != jump {
-            context.coordinator.jump = jump
-            view.show(page: page)
+    var count: Int { document.pageCount }
+
+    func page(_ index: Int) -> PDFPage? {
+        guard let page = document.page(at: index) else { return nil }
+        if baseRotation[index] == nil {
+            baseRotation[index] = Self.readingRotation(page) ?? page.rotation
         }
+        page.rotation = ((baseRotation[index] ?? 0) + (manual[index] ?? 0)) % 360
+        return page
     }
 
-    static func dismantleUIView(_ view: PDFContainerView, coordinator: Coordinator) {
-        NotificationCenter.default.removeObserver(coordinator)
+    func rotate(page index: Int, by degrees: Int) {
+        manual[index] = ((manual[index] ?? 0) + degrees + 360) % 360
+        save()
     }
 
-    @MainActor
-    final class Coordinator: NSObject {
-        var jump = 0
-        var isReady = false
-        var onPageChange: (Int) -> Void = { _ in }
-
-        @objc func pageChanged(_ notification: Notification) {
-            guard isReady, let view = notification.object as? PDFView,
-                  let current = view.currentPage, let document = view.document else { return }
-            onPageChange(document.index(for: current))
+    /// Для сканів, де боком лежить багато сторінок, а напрямок тексту визначити не вдалося.
+    func rotateLandscapePages(by degrees: Int) {
+        for index in 0..<count {
+            guard let page = page(index) else { continue }
+            let bounds = page.bounds(for: .cropBox)
+            let sideways = page.rotation % 180 != 0
+            let isLandscape = sideways ? bounds.height > bounds.width : bounds.width > bounds.height
+            if isLandscape { manual[index] = ((manual[index] ?? 0) + degrees + 360) % 360 }
         }
+        save()
+    }
+
+    private func save() {
+        revision += 1
+        let stored = Dictionary(uniqueKeysWithValues: manual.map { (String($0.key), $0.value) })
+        UserDefaults.standard.set(stored, forKey: key)
+    }
+
+    /// Поворот, за якого текстовий шар читається зліва направо; `nil`, якщо тексту замало.
+    static func readingRotation(_ page: PDFPage) -> Int? {
+        let count = page.numberOfCharacters
+        guard count > 20 else { return nil }
+        var votes: [Int: Int] = [:]
+        var total = 0
+        var index = 0
+        let step = max(1, count / 120)
+        while index + 1 < count && total < 100 {
+            let first = page.characterBounds(at: index)
+            let second = page.characterBounds(at: index + 1)
+            index += step
+            guard first.width > 0, first.height > 0, second.width > 0, second.height > 0 else { continue }
+            let dx = second.midX - first.midX
+            let dy = second.midY - first.midY
+            let reach = 2 * max(first.width, first.height)
+            // Переноси рядків і пропуски не враховуємо.
+            guard abs(dx) + abs(dy) > 0.5, abs(dx) < reach, abs(dy) < reach else { continue }
+            let direction = abs(dx) >= abs(dy) ? (dx > 0 ? 0 : 180) : (dy > 0 ? 90 : 270)
+            votes[direction, default: 0] += 1
+            total += 1
+        }
+        guard total >= 12, let best = votes.max(by: { $0.value < $1.value }),
+              best.value * 10 >= total * 7 else { return nil }
+        return best.key
     }
 }
 
-final class PDFContainerView: UIView {
-    let pdfView = PDFView()
-    private let thumbnails = PDFThumbnailView()
-    private let inversion = UIView()
+/// Оригінальні сторінки PDF: перегортання, масштабування, виділення, нічний режим.
+struct PDFReaderView: View {
+    let session: PDFSession
+    let page: Int
+    let revision: Int
+    let invert: Bool
+    let marks: [PDFMark]
+    let background: UIColor
+    let onTurn: (Int) -> Void
+    let onHighlight: (Int, NSRange, HighlightColor, String) -> Void
+    let onRemoveHighlight: (Int, NSRange) -> Void
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        pdfView.autoScales = true
-        pdfView.displayMode = .singlePageContinuous
-        pdfView.displayDirection = .vertical
+    var body: some View {
+        PageCurl(
+            count: session.count,
+            index: min(max(0, page), max(0, session.count - 1)),
+            contentKey: "\(revision)|\(invert)|\(background)|\(marks.map { "\($0.page):\($0.range.location):\($0.color.rawValue)" })",
+            makePage: { index in
+                PDFPageController(pageNumber: index, page: session.page(index), invert: invert, background: background,
+                                  marks: marks.filter { $0.page == index },
+                                  onHighlight: { onHighlight(index, $0, $1, $2) },
+                                  onRemove: { onRemoveHighlight(index, $0) })
+            },
+            onTurn: onTurn
+        )
+    }
+}
 
-        thumbnails.pdfView = pdfView
-        thumbnails.layoutMode = .horizontal
-        thumbnails.thumbnailSize = CGSize(width: 34, height: 46)
+final class PDFPageController: UIViewController, NumberedPage {
+    let pageNumber: Int
+    private let pdfView = HighlightingPDFView()
+    private let invert: Bool
+    private let background: UIColor
 
-        // Біле накриття в режимі «різниця» інвертує кольори сторінки.
-        inversion.backgroundColor = .white
-        inversion.layer.compositingFilter = "differenceBlendMode"
-        inversion.isUserInteractionEnabled = false
-        inversion.isHidden = true
+    init(pageNumber: Int, page: PDFPage?, invert: Bool, background: UIColor, marks: [PDFMark],
+         onHighlight: @escaping (NSRange, HighlightColor, String) -> Void,
+         onRemove: @escaping (NSRange) -> Void) {
+        self.pageNumber = pageNumber
+        self.invert = invert
+        // Під інверсією світле тло стає темним.
+        self.background = invert ? UIColor(white: 0.9, alpha: 1) : background
+        super.init(nibName: nil, bundle: nil)
 
-        for view in [pdfView, inversion, thumbnails] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
+        // Окремий документ з однією сторінкою: PDFView не зможе перейти на іншу сам.
+        let single = PDFDocument()
+        if let copy = page?.copy() as? PDFPage {
+            copy.rotation = page?.rotation ?? 0
+            single.insert(copy, at: 0)
+            for mark in marks {
+                for line in copy.selection(for: mark.range)?.selectionsByLine() ?? [] {
+                    let annotation = PDFAnnotation(bounds: line.bounds(for: copy), forType: .highlight,
+                                                   withProperties: nil)
+                    annotation.color = mark.color.uiColor.withAlphaComponent(0.45)
+                    copy.addAnnotation(annotation)
+                }
+            }
         }
-        NSLayoutConstraint.activate([
-            pdfView.topAnchor.constraint(equalTo: topAnchor),
-            pdfView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            pdfView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            pdfView.bottomAnchor.constraint(equalTo: thumbnails.topAnchor),
-            inversion.topAnchor.constraint(equalTo: pdfView.topAnchor),
-            inversion.leadingAnchor.constraint(equalTo: pdfView.leadingAnchor),
-            inversion.trailingAnchor.constraint(equalTo: pdfView.trailingAnchor),
-            inversion.bottomAnchor.constraint(equalTo: pdfView.bottomAnchor),
-            thumbnails.leadingAnchor.constraint(equalTo: leadingAnchor),
-            thumbnails.trailingAnchor.constraint(equalTo: trailingAnchor),
-            thumbnails.bottomAnchor.constraint(equalTo: bottomAnchor),
-            thumbnails.heightAnchor.constraint(equalToConstant: 58),
-        ])
+        pdfView.document = single
+        pdfView.marks = marks
+        pdfView.onHighlight = onHighlight
+        pdfView.onRemove = onRemove
     }
 
     @available(*, unavailable)
@@ -102,12 +157,73 @@ final class PDFContainerView: UIView {
         fatalError("init(coder:) не використовується")
     }
 
-    func setInverted(_ inverted: Bool) {
-        inversion.isHidden = !inverted
+    var allowsTurning: Bool {
+        // До першого компонування масштаб «за розміром» ще нульовий.
+        let fit = pdfView.scaleFactorForSizeToFit
+        return (fit <= 0 || pdfView.scaleFactor <= fit * 1.05)
+            && (pdfView.currentSelection?.string ?? "").isEmpty
     }
 
-    func show(page index: Int) {
-        guard let page = pdfView.document?.page(at: index) else { return }
-        pdfView.go(to: page)
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = background
+        pdfView.displayMode = .singlePage
+        pdfView.autoScales = true
+        pdfView.backgroundColor = background
+        pdfView.frame = view.bounds
+        pdfView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(pdfView)
+
+        if invert {
+            // Біле накриття в режимі «різниця» інвертує кольори сторінки.
+            let inversion = UIView(frame: view.bounds)
+            inversion.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            inversion.backgroundColor = .white
+            inversion.layer.compositingFilter = "differenceBlendMode"
+            inversion.isUserInteractionEnabled = false
+            view.addSubview(inversion)
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Без «пружини» горизонтальний жест дістається перегортанню.
+        pdfView.subviews.compactMap { $0 as? UIScrollView }.forEach { $0.bounces = false }
+    }
+}
+
+/// PDFView з кольоровим виділенням у меню виділеного тексту.
+final class HighlightingPDFView: PDFView {
+    var marks: [PDFMark] = []
+    var onHighlight: (NSRange, HighlightColor, String) -> Void = { _, _, _ in }
+    var onRemove: (NSRange) -> Void = { _ in }
+
+    private var selectedRange: NSRange? {
+        guard let selection = currentSelection, let page = selection.pages.first,
+              selection.numberOfTextRanges(on: page) > 0 else { return nil }
+        var result = selection.range(at: 0, on: page)
+        for index in 1..<max(1, selection.numberOfTextRanges(on: page)) {
+            result = NSUnionRange(result, selection.range(at: index, on: page))
+        }
+        return result.length > 0 ? result : nil
+    }
+
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system != .main, let range = selectedRange else { return }
+        let text = currentSelection?.string ?? ""
+        var items: [UIMenuElement] = HighlightColor.allCases.map { color in
+            UIAction(title: color.title, image: color.menuImage) { [weak self] _ in
+                self?.clearSelection()
+                self?.onHighlight(range, color, text)
+            }
+        }
+        if marks.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) {
+            items.append(UIAction(title: "Прибрати виділення", image: UIImage(systemName: "eraser")) { [weak self] _ in
+                self?.clearSelection()
+                self?.onRemove(range)
+            })
+        }
+        builder.insertChild(UIMenu(options: .displayInline, children: items), atStartOfMenu: .root)
     }
 }

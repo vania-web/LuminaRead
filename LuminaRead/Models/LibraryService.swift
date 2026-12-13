@@ -97,6 +97,7 @@ final class LibraryService {
         let id = book.id
         try? FileManager.default.removeItem(at: fileURL(for: book))
         try? context.delete(model: Bookmark.self, where: #Predicate { $0.bookID == id })
+        try? context.delete(model: Highlight.self, where: #Predicate { $0.bookID == id })
         try? context.delete(model: CachedTranslation.self, where: #Predicate { $0.bookID == id })
         context.delete(book)
         try? context.save()

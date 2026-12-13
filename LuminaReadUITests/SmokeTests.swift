@@ -7,20 +7,30 @@ final class SmokeTests: XCTestCase {
         let app = launch()
         snap("01-library")
         openBook("Leuchtturm", in: app)
-        expect(element("Als Klara", in: app), "текст німецької книги")
+        let paragraph = text("Als Klara", in: app)
+        expect(paragraph, "текст німецької книги")
         pause(4)
         snap("02-german-parallel")
 
-        let word = app.links.matching(NSPredicate(format: "label == %@", "Klara")).firstMatch
-        if word.waitForExistence(timeout: 5) {
-            word.tap()
+        // Дотик по першому слову абзацу відкриває словникову картку.
+        if paragraph.exists {
+            paragraph.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 14, dy: 12)).tap()
             expect(element("Зберегти в словник", in: app), "словникова картка")
             pause(2)
             snap("03-word-card")
             tap(app.buttons["Закрити"].firstMatch, "закрити картку")
-        } else {
-            XCTFail("Слова в паралельному режимі не натискаються")
         }
+
+        let number = app.buttons["Номер сторінки"]
+        expect(number, "номер сторінки")
+        let first = number.label
+        app.swipeLeft()
+        pause(2)
+        XCTAssertNotEqual(number.label, first, "Свайп не перегорнув сторінку")
+        snap("03a-next-page")
+        app.swipeRight()
+        pause(2)
+        XCTAssertEqual(number.label, first, "Свайп назад не повернув сторінку")
 
         assertRunning(app)
     }
@@ -28,14 +38,14 @@ final class SmokeTests: XCTestCase {
     func test4Contents() {
         let app = launch()
         openBook("Leuchtturm", in: app)
-        expect(element("Als Klara", in: app), "текст німецької книги")
+        expect(text("Als Klara", in: app), "текст німецької книги")
 
         tap(app.navigationBars.buttons["Зміст і закладки"], "зміст")
         pause(2)
         snap("04-contents")
         let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Zweites Kapitel")).firstMatch
         tap(second, "другий розділ")
-        if !element("In der ersten Nacht", in: app).waitForExistence(timeout: 30) {
+        if !text("In der ersten Nacht", in: app).waitForExistence(timeout: 30) {
             snap("05-after-first-tap")
             // Повторний дотик лише для діагностики: тест однаково вважається проваленим.
             if second.exists { second.tap() }
@@ -55,7 +65,7 @@ final class SmokeTests: XCTestCase {
     func test2EnglishBookAndAudio() {
         let app = launch(["-theme", "dark", "-displayMode", "original"])
         openBook("Wonderland", in: app)
-        expect(element("Alice was beginning", in: app), "текст англійської книги")
+        expect(text("Alice was beginning", in: app), "текст англійської книги")
         snap("07-english-dark")
 
         tap(app.navigationBars.buttons["Аудіокнига"], "кнопка аудіокниги")
@@ -90,6 +100,66 @@ final class SmokeTests: XCTestCase {
         assertRunning(app)
     }
 
+    func test5PDF() {
+        let app = launch(["-debugPDF", "YES"])
+        openBook("Тестовий PDF", in: app)
+
+        let number = app.buttons["Номер сторінки"]
+        expect(number, "номер сторінки PDF")
+        pause(3)
+        XCTAssertEqual(number.label, "1 із 6")
+        snap("14-pdf-first-page")
+
+        app.swipeLeft()
+        pause(3)
+        XCTAssertEqual(number.label, "2 із 6", "Свайп не перегорнув сторінку PDF")
+        snap("15-pdf-sideways-page")
+
+        tap(number, "меню переходу")
+        pause(3)
+        snap("16-pdf-navigator")
+        tap(app.buttons["Закрити"].firstMatch, "закрити меню переходу")
+        pause(1)
+
+        tap(app.buttons["Додати закладку"], "закладка")
+        expect(app.buttons["Прибрати закладку"], "позначена закладка")
+        snap("17-pdf-bookmark")
+        tap(app.buttons["Наступна сторінка"], "наступна сторінка")
+        pause(2)
+        XCTAssertEqual(number.label, "3 із 6")
+
+        // Довге натискання на оригіналі: меню з кольорами.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.34)).press(forDuration: 1.3)
+        pause(2)
+        snap("18-pdf-selection-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.75)).tap()
+        pause(1)
+
+        tap(app.buttons["Текст"], "режим тексту")
+        pause(3)
+        expect(app.buttons["Німецька"], "вибір мови для української книги")
+        snap("19-pdf-text")
+
+        let paragraph = app.textViews.firstMatch
+        expect(paragraph, "абзац PDF")
+        paragraph.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 12)).press(forDuration: 1.3)
+        pause(2)
+        snap("20-text-selection-menu")
+        let yellow = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Жовтим")).firstMatch
+        if yellow.waitForExistence(timeout: 5) {
+            yellow.tap()
+            pause(2)
+            snap("21-highlighted")
+            tap(app.navigationBars.buttons["Зміст і закладки"], "зміст")
+            tap(app.buttons["Виділення"], "список виділень")
+            pause(1)
+            snap("22-highlight-list")
+        } else {
+            XCTFail("У меню виділення немає кольорів")
+        }
+        assertRunning(app)
+    }
+
     // MARK: - Допоміжне
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
@@ -109,6 +179,11 @@ final class SmokeTests: XCTestCase {
 
     private func element(_ text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// Абзац книги: текст системного поля доступний як значення.
+    private func text(_ part: String, in app: XCUIApplication) -> XCUIElement {
+        app.textViews.matching(NSPredicate(format: "value CONTAINS %@", part)).firstMatch
     }
 
     private func expect(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 20) {

@@ -18,6 +18,8 @@ final class BookRecord {
     var progress: Double
     var finishedAt: Date?
     var isSample: Bool
+    /// Остання сторінка оригіналу PDF (скановані сторінки без тексту не мають абзаців).
+    var pdfPageIndex: Int?
 
     var format: BookFormat { BookFormat(rawValue: formatRaw) ?? .txt }
 
@@ -49,14 +51,17 @@ final class Bookmark {
     var segmentIndex: Int
     var snippet: String
     var createdAt: Date
+    /// Сторінка PDF для закладки, поставленої в режимі оригіналу.
+    var pageIndex: Int?
 
-    init(bookID: UUID, chapterIndex: Int, segmentIndex: Int, snippet: String) {
+    init(bookID: UUID, chapterIndex: Int, segmentIndex: Int, snippet: String, pageIndex: Int? = nil) {
         self.id = UUID()
         self.bookID = bookID
         self.chapterIndex = chapterIndex
         self.segmentIndex = segmentIndex
         self.snippet = snippet
         self.createdAt = .now
+        self.pageIndex = pageIndex
     }
 }
 
@@ -155,5 +160,54 @@ final class AchievementRecord {
         self.achievementID = achievementID
         self.progress = 0
         self.unlockedAt = nil
+    }
+}
+
+enum HighlightColor: String, CaseIterable, Identifiable {
+    case yellow, green, blue, pink
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .yellow: return "Жовтим"
+        case .green: return "Зеленим"
+        case .blue: return "Блакитним"
+        case .pink: return "Рожевим"
+        }
+    }
+}
+
+/// Виділений кольором фрагмент: у тексті абзацу або на сторінці PDF.
+@Model
+final class Highlight {
+    var id: UUID
+    var bookID: UUID
+    var chapterIndex: Int
+    /// -1 — виділення на сторінці оригіналу PDF.
+    var segmentIndex: Int
+    var pageIndex: Int?
+    /// Межі в тексті абзацу (або сторінки) в одиницях UTF-16.
+    var location: Int
+    var length: Int
+    var colorRaw: String
+    var snippet: String
+    var createdAt: Date
+
+    var color: HighlightColor { HighlightColor(rawValue: colorRaw) ?? .yellow }
+    var range: NSRange { NSRange(location: location, length: length) }
+
+    init(bookID: UUID, chapterIndex: Int, segmentIndex: Int, pageIndex: Int? = nil, range: NSRange,
+         color: HighlightColor, snippet: String) {
+        self.id = UUID()
+        self.bookID = bookID
+        self.chapterIndex = chapterIndex
+        self.segmentIndex = segmentIndex
+        self.pageIndex = pageIndex
+        self.location = range.location
+        self.length = range.length
+        self.colorRaw = color.rawValue
+        self.snippet = snippet
+        self.createdAt = .now
     }
 }
