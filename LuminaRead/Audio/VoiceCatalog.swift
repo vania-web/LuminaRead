@@ -8,6 +8,8 @@ enum VoiceCatalog {
 
     private static let lock = NSLock()
     private static var installed: [AVSpeechSynthesisVoice] = []
+    /// Стандартний голос кожної мови: його пошук теж блокує потік.
+    private static var systemVoices: [String: AVSpeechSynthesisVoice] = [:]
     private static var observer: NSObjectProtocol?
 
     /// Системний запит списку голосів блокує потік (іноді на секунди), тому він
@@ -26,7 +28,29 @@ enum VoiceCatalog {
             lock.lock()
             installed = voices
             lock.unlock()
+
+            var defaults: [String: AVSpeechSynthesisVoice] = [:]
+            for (prefix, region) in preferredRegions {
+                defaults[prefix] = AVSpeechSynthesisVoice(language: region)
+            }
+            lock.lock()
+            systemVoices = defaults
+            lock.unlock()
         }
+    }
+
+    private static func systemVoice(for language: String) -> AVSpeechSynthesisVoice? {
+        let prefix = String(language.prefix(2)).lowercased()
+        lock.lock()
+        let cached = systemVoices[prefix]
+        lock.unlock()
+        if let cached { return cached }
+        // Мова поза списком або фонове завантаження ще триває.
+        let voice = AVSpeechSynthesisVoice(language: preferredRegions[prefix] ?? language)
+        lock.lock()
+        systemVoices[prefix] = voice
+        lock.unlock()
+        return voice
     }
 
     private static var cachedVoices: [AVSpeechSynthesisVoice] {
@@ -54,10 +78,9 @@ enum VoiceCatalog {
         if let preferredID,
            let voice = cachedVoices.first(where: { $0.identifier == preferredID })
                ?? AVSpeechSynthesisVoice(identifier: preferredID) { return voice }
-        let prefix = String(language.prefix(2)).lowercased()
         // Системний голос мови звучить краще за перший за абеткою, якщо поліпшених немає.
         if let best = voices(for: language).first, best.quality != .default { return best }
-        return AVSpeechSynthesisVoice(language: preferredRegions[prefix] ?? language)
+        return systemVoice(for: language)
     }
 
     static func label(_ voice: AVSpeechSynthesisVoice) -> String {
