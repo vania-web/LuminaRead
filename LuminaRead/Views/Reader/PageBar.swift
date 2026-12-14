@@ -23,7 +23,10 @@ struct PageBar: View {
                         Label("Усі горизонтальні — ліворуч", systemImage: "rectangle.portrait.rotate")
                     }
                 } label: {
-                    icon("rotate.right")
+                    icon("rotate.left")
+                } primaryAction: {
+                    // Дотик одразу повертає; утримання відкриває решту варіантів.
+                    onRotate(270, false)
                 }
                 .accessibilityLabel("Повернути сторінку")
             }

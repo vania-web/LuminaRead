@@ -110,6 +110,12 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(number.label, "1 із 6")
         snap("14-pdf-first-page")
 
+        // На першій сторінці свайп назад і дотик біля лівого краю нічого не роблять.
+        app.swipeRight()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        pause(2)
+        XCTAssertEqual(number.label, "1 із 6", "Свайп праворуч на першій сторінці зламав читалку")
+
         app.swipeLeft()
         pause(3)
         XCTAssertEqual(number.label, "2 із 6", "Свайп не перегорнув сторінку PDF")
@@ -127,6 +133,14 @@ final class SmokeTests: XCTestCase {
         tap(app.buttons["Наступна сторінка"], "наступна сторінка")
         pause(2)
         XCTAssertEqual(number.label, "3 із 6")
+
+        // Четверта сторінка — скан боком без тексту: напрямок визначається за зображенням.
+        tap(app.buttons["Наступна сторінка"], "сторінка-скан")
+        pause(20)
+        XCTAssertEqual(number.label, "4 із 6")
+        snap("17a-pdf-scan")
+        tap(app.buttons["Попередня сторінка"], "назад до третьої")
+        pause(3)
 
         // Довге натискання на оригіналі: меню з кольорами.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.34)).press(forDuration: 1.3)

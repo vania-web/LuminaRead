@@ -17,6 +17,10 @@ final class PDFSession {
     /// Поворот, заданий користувачем, поверх автоматичного.
     private var manual: [Int: Int]
     private var baseRotation: [Int: Int] = [:]
+    /// Повороти, знайдені за зображенням сканованих сторінок.
+    private var scanned: [Int: Int]
+    private var checking: Set<Int> = []
+    private let scanKey: String
     private(set) var revision = 0
 
     init?(url: URL, bookID: UUID) {
@@ -24,7 +28,9 @@ final class PDFSession {
         self.document = document
         key = "pdfRotation-\(bookID.uuidString)"
         let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: Int] ?? [:]
-        manual = Dictionary(uniqueKeysWithValues: stored.compactMap { item in Int(item.key).map { ($0, item.value) } })
+        manual = Self.pages(stored)
+        scanKey = "pdfScan-\(bookID.uuidString)"
+        scanned = Self.pages(UserDefaults.standard.dictionary(forKey: scanKey) as? [String: Int] ?? [:])
     }
 
     var count: Int { document.pageCount }
@@ -33,11 +39,50 @@ final class PDFSession {
         guard let page = document.page(at: index) else { return nil }
         if baseRotation[index] == nil {
             // Спершу матриці тексту, а коли вони нічого не кажуть (напр., текст у XObject) — символи.
-            baseRotation[index] = page.pageRef.flatMap(PDFTextDirection.rotation(of:))
+            baseRotation[index] = scanned[index]
+                ?? page.pageRef.flatMap(PDFTextDirection.rotation(of:))
                 ?? Self.readingRotation(page) ?? page.rotation
         }
         page.rotation = ((baseRotation[index] ?? 0) + (manual[index] ?? 0)) % 360
         return page
+    }
+
+    /// Вирівнює горизонтально лежачу сторінку за напрямком тексту на зображенні.
+    /// Повертає `true`, якщо поворот змінився.
+    func straighten(_ index: Int) async -> Bool {
+        guard index >= 0, index < count, manual[index] == nil, scanned[index] == nil,
+              !checking.contains(index), let page = page(index), Self.isLandscape(page),
+              let image = page.thumbnail(of: CGSize(width: 1100, height: 1100), for: .cropBox).cgImage
+        else { return false }
+        checking.insert(index)
+        let current = page.rotation
+        let correction = await Task.detached(priority: .userInitiated) {
+            PDFScanDirection.correction(for: image)
+        }.value
+        checking.remove(index)
+        // Поки розпізнавали, сторінку могли повернути вручну.
+        guard manual[index] == nil else { return false }
+
+        let rotation = (current + (correction ?? 0)) % 360
+        scanned[index] = rotation
+        baseRotation[index] = rotation
+        UserDefaults.standard.set(Self.stored(scanned), forKey: scanKey)
+        guard rotation != current else { return false }
+        revision += 1
+        return true
+    }
+
+    private static func isLandscape(_ page: PDFPage) -> Bool {
+        let bounds = page.bounds(for: .cropBox)
+        return page.rotation % 180 != 0 ? bounds.height > bounds.width : bounds.width > bounds.height
+    }
+
+    private static func pages(_ stored: [String: Int]) -> [Int: Int] {
+        Dictionary(uniqueKeysWithValues: stored.compactMap { item in Int(item.key).map { ($0, item.value) } })
+    }
+
+    private static func stored(_ pages: [Int: Int]) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: pages.map { (String($0.key), $0.value) })
     }
 
     func rotate(page index: Int, by degrees: Int) {
@@ -49,18 +94,14 @@ final class PDFSession {
     func rotateLandscapePages(by degrees: Int) {
         for index in 0..<count {
             guard let page = page(index) else { continue }
-            let bounds = page.bounds(for: .cropBox)
-            let sideways = page.rotation % 180 != 0
-            let isLandscape = sideways ? bounds.height > bounds.width : bounds.width > bounds.height
-            if isLandscape { manual[index] = ((manual[index] ?? 0) + degrees + 360) % 360 }
+            if Self.isLandscape(page) { manual[index] = ((manual[index] ?? 0) + degrees + 360) % 360 }
         }
         save()
     }
 
     private func save() {
         revision += 1
-        let stored = Dictionary(uniqueKeysWithValues: manual.map { (String($0.key), $0.value) })
-        UserDefaults.standard.set(stored, forKey: key)
+        UserDefaults.standard.set(Self.stored(manual), forKey: key)
     }
 
     /// Поворот, за якого текстовий шар читається зліва направо; `nil`, якщо тексту замало.

@@ -223,6 +223,7 @@ struct ReaderView: View {
             },
             onRemoveHighlight: { model.removePDFHighlights(page: $0, range: $1) }
         )
+        .task(id: model.pdfPage) { await model.straightenPDF() }
     }
 
     private var pagedReader: some View {

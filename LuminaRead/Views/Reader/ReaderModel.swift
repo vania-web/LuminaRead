@@ -239,6 +239,16 @@ final class ReaderModel {
         pdfRevision = pdf.revision
     }
 
+    /// Вирівнює боком лежачі скани: поточну сторінку й заздалегідь сусідні.
+    func straightenPDF() async {
+        guard let pdf else { return }
+        for index in [pdfPage, pdfPage + 1, pdfPage - 1] {
+            // Перебудовуємо лише ту сторінку, яку зараз видно.
+            if await pdf.straighten(index), index == pdfPage { pdfRevision = pdf.revision }
+            if Task.isCancelled { return }
+        }
+    }
+
     /// Після перемикання між оригіналом і текстом показуємо те саме місце.
     func syncAfterModeChange(showsOriginal: Bool) {
         if showsOriginal {

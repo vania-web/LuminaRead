@@ -28,6 +28,8 @@ struct PageCurl: UIViewControllerRepresentable {
         controller.dataSource = context.coordinator
         controller.delegate = context.coordinator
         controller.isDoubleSided = false
+        // Системний делегат не дає гортати туди, де сторінки немає; його відповідь треба зберегти.
+        context.coordinator.systemDelegate = controller.gestureRecognizers.first?.delegate
         controller.gestureRecognizers.forEach { $0.delegate = context.coordinator }
         context.coordinator.controller = controller
         context.coordinator.show(index, animated: false)
@@ -45,6 +47,7 @@ struct PageCurl: UIViewControllerRepresentable {
                              UIGestureRecognizerDelegate {
         var parent: PageCurl
         weak var controller: UIPageViewController?
+        weak var systemDelegate: UIGestureRecognizerDelegate?
         private var isTurning = false
         private var shownKey = ""
 
@@ -112,7 +115,25 @@ struct PageCurl: UIViewControllerRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            current?.allowsTurning ?? true
+            guard let page = current, page.allowsTurning,
+                  hasNeighbour(for: gestureRecognizer, at: page.pageNumber) else { return false }
+            return systemDelegate?.gestureRecognizerShouldBegin?(gestureRecognizer) ?? true
+        }
+
+        /// Без сусідньої сторінки жест не повинен починатися: інакше UIKit аварійно закриває застосунок.
+        private func hasNeighbour(for gesture: UIGestureRecognizer, at page: Int) -> Bool {
+            let isFirst = page <= 0
+            let isLast = page + 1 >= parent.count
+            if let pan = gesture as? UIPanGestureRecognizer {
+                let velocity = pan.velocity(in: pan.view).x
+                // Рух праворуч веде назад, ліворуч — уперед.
+                if isFirst && velocity >= 0 { return false }
+                if isLast && velocity <= 0 { return false }
+            } else if let view = gesture.view {
+                let back = gesture.location(in: view).x < view.bounds.width / 2
+                if back ? isFirst : isLast { return false }
+            }
+            return true
         }
 
         /// Жести самої сторінки (прокручування, PDF) не повинні забирати перегортання.
