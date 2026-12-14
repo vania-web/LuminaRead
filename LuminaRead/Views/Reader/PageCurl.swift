@@ -16,6 +16,8 @@ struct PageCurl: UIViewControllerRepresentable {
     let contentKey: String
     let makePage: (Int) -> NumberedPage
     let onTurn: (Int) -> Void
+    /// Оновлює вже показану сторінку без її перебудови.
+    var refresh: (NumberedPage) -> Void = { _ in }
 
     private var fullKey: String { "\(count)|\(contentKey)" }
 
@@ -59,6 +61,8 @@ struct PageCurl: UIViewControllerRepresentable {
                 show(parent.index, animated: false)
             } else if current?.pageNumber != parent.index {
                 show(parent.index, animated: true)
+            } else if let current {
+                parent.refresh(current)
             }
         }
 

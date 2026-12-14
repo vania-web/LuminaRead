@@ -3,6 +3,11 @@ name: iOS build
 on:
   push:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Один тест (напр. test5PDF); порожньо — усі"
+        required: false
+        default: ""
 
 jobs:
   build:
@@ -19,6 +24,8 @@ jobs:
           xcodebuild -project LuminaRead.xcodeproj -scheme LuminaRead
           -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
       - name: Smoke test in Simulator
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           udid=$(xcrun simctl list devices available --json | jq -r '
             .devices | to_entries
@@ -36,13 +43,19 @@ jobs:
           trap 'kill $sampler 2>/dev/null || true' EXIT
           set -o pipefail
           xcodebuild test -project LuminaRead.xcodeproj -scheme LuminaRead \
-            -destination "id=$udid" -resultBundlePath build/Smoke.xcresult
+            -destination "id=$udid" -resultBundlePath build/Smoke.xcresult \
+            ${ONLY:+"-only-testing:LuminaReadUITests/SmokeTests/$ONLY"}
       - name: Export screenshots
         if: always()
         run: |
           if [ -d build/Smoke.xcresult ]; then
             xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/screenshots
           fi
+      - name: Collect crash reports
+        if: always()
+        run: |
+          mkdir -p build/crashes
+          cp "$HOME"/Library/Logs/DiagnosticReports/LuminaRead* build/crashes/ 2>/dev/null || true
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -51,5 +64,6 @@ jobs:
           path: |
             build/screenshots
             build/samples
+            build/crashes
           if-no-files-found: ignore
           retention-days: 7

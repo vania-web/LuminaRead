@@ -107,14 +107,19 @@ struct PDFReaderView: View {
         PageCurl(
             count: session.count,
             index: min(max(0, page), max(0, session.count - 1)),
-            contentKey: "\(revision)|\(invert)|\(background)|\(marks.map { "\($0.page):\($0.range.location):\($0.color.rawValue)" })",
+            contentKey: "\(revision)|\(invert)|\(background)",
             makePage: { index in
                 PDFPageController(pageNumber: index, page: session.page(index), invert: invert, background: background,
                                   marks: marks.filter { $0.page == index },
                                   onHighlight: { onHighlight(index, $0, $1, $2) },
                                   onRemove: { onRemoveHighlight(index, $0) })
             },
-            onTurn: onTurn
+            onTurn: onTurn,
+            // Нові виділення домальовуються на відкритій сторінці: масштаб зберігається.
+            refresh: { current in
+                guard let controller = current as? PDFPageController else { return }
+                controller.apply(marks.filter { $0.page == controller.pageNumber })
+            }
         )
     }
 }
@@ -122,6 +127,8 @@ struct PDFReaderView: View {
 final class PDFPageController: UIViewController, NumberedPage {
     let pageNumber: Int
     private let pdfView = HighlightingPDFView()
+    private var shownPage: PDFPage?
+    private var annotations: [PDFAnnotation] = []
     private let invert: Bool
     private let background: UIColor
 
@@ -139,19 +146,28 @@ final class PDFPageController: UIViewController, NumberedPage {
         if let copy = page?.copy() as? PDFPage {
             copy.rotation = page?.rotation ?? 0
             single.insert(copy, at: 0)
-            for mark in marks {
-                for line in copy.selection(for: mark.range)?.selectionsByLine() ?? [] {
-                    let annotation = PDFAnnotation(bounds: line.bounds(for: copy), forType: .highlight,
-                                                   withProperties: nil)
-                    annotation.color = mark.color.uiColor.withAlphaComponent(0.45)
-                    copy.addAnnotation(annotation)
-                }
-            }
+            shownPage = copy
         }
         pdfView.document = single
-        pdfView.marks = marks
         pdfView.onHighlight = onHighlight
         pdfView.onRemove = onRemove
+        apply(marks)
+    }
+
+    /// Замінює виділення на сторінці, якщо вони змінилися.
+    func apply(_ marks: [PDFMark]) {
+        guard let shownPage, marks != pdfView.marks else { return }
+        annotations.forEach { shownPage.removeAnnotation($0) }
+        annotations = marks.flatMap { mark in
+            (shownPage.selection(for: mark.range)?.selectionsByLine() ?? []).map { line in
+                let annotation = PDFAnnotation(bounds: line.bounds(for: shownPage), forType: .highlight,
+                                               withProperties: nil)
+                annotation.color = mark.color.uiColor.withAlphaComponent(0.45)
+                return annotation
+            }
+        }
+        annotations.forEach { shownPage.addAnnotation($0) }
+        pdfView.marks = marks
     }
 
     @available(*, unavailable)
