@@ -97,12 +97,15 @@ struct SelectableText: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: SelectableText?
         var applied: NSAttributedString?
+        /// Чи було щось виділено, коли палець торкнувся екрана.
+        private var hadSelection = false
 
         @objc func tapped(_ gesture: UITapGestureRecognizer) {
             guard let parent, let view = gesture.view as? UITextView else { return }
-            // Дотик під час виділення лише знімає його.
+            // Дотик під час виділення лише знімає його. Виділення, що з'явилося під час
+            // цього ж натискання (довге натискання теж може дійти сюди), не чіпаємо.
             if view.selectedRange.length > 0 {
-                view.selectedRange = NSRange(location: 0, length: 0)
+                if hadSelection { view.selectedRange = NSRange(location: 0, length: 0) }
                 return
             }
             let point = gesture.location(in: view)
@@ -124,6 +127,11 @@ struct SelectableText: UIViewRepresentable {
                 // Дотик по порожньому місцю після рядка не повинен обирати останнє слово.
                 return view.selectionRects(for: textRange).contains { $0.rect.insetBy(dx: -4, dy: -4).contains(point) }
             }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            hadSelection = ((gestureRecognizer.view as? UITextView)?.selectedRange.length ?? 0) > 0
+            return true
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
