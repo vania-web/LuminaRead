@@ -233,6 +233,12 @@ final class PDFPageController: UIViewController, NumberedPage {
         pdfView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(pdfView)
 
+        // PDFKit аварійно завершується, коли служби доступності розбирають вміст сторінки
+        // з виділенням, тому віддаємо їм лише її текст.
+        pdfView.accessibilityElementsHidden = true
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = shownPage?.string
+
         if invert {
             // Біле накриття в режимі «різниця» інвертує кольори сторінки.
             let inversion = UIView(frame: view.bounds)
