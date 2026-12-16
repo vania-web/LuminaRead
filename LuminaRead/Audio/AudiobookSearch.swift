@@ -23,6 +23,11 @@ struct AudioBookResult: Identifiable, Hashable {
     let seconds: Double
     let source: Source
 
+    var isLibriVox: Bool {
+        if case .librivox = source { return true }
+        return false
+    }
+
     var sourceName: String {
         switch source {
         case .librivox: return "LibriVox"
@@ -66,6 +71,52 @@ enum AudiobookSearch {
         case .archive(let identifier):
             return try await archiveTracks(identifier)
         }
+    }
+
+    // MARK: - Вставлене посилання
+
+    /// Що можна зробити з посиланням, яке вставив користувач.
+    enum LinkResult {
+        /// Пряме аудіо чи сторінка Internet Archive: можна грати в застосунку.
+        case playable(title: String, tracks: [AudioTrack])
+        /// YouTube, Spotify тощо: відкриваємо у відповідному застосунку.
+        case external(URL)
+        case unsupported
+    }
+
+    /// Адреса, якщо весь текст — це одне http(s)-посилання.
+    static func link(in text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        guard lower.hasPrefix("http://") || lower.hasPrefix("https://"),
+              !trimmed.contains(where: \.isWhitespace),
+              let url = secureURL(trimmed), url.host != nil else { return nil }
+        return url
+    }
+
+    static func resolve(_ url: URL) async throws -> LinkResult {
+        let host = (url.host ?? "").lowercased()
+        for streaming in ["youtube.com", "youtu.be", "spotify.com", "music.apple.com", "podcasts.apple.com"]
+        where host == streaming || host.hasSuffix("." + streaming) {
+            return .external(url)
+        }
+        // Що вміє AVPlayer без перетворень.
+        let playable: Set<String> = ["mp3", "m4a", "m4b", "aac", "wav", "flac"]
+        if playable.contains(url.pathExtension.lowercased()) {
+            let name = url.deletingPathExtension().lastPathComponent.removingPercentEncoding
+                ?? url.deletingPathExtension().lastPathComponent
+            let title = clean(name).isEmpty ? "Аудіозапис" : clean(name)
+            return .playable(title: title, tracks: [AudioTrack(title: title, url: url, seconds: 0)])
+        }
+        if host == "archive.org" || host.hasSuffix(".archive.org") {
+            let parts = url.pathComponents
+            if let index = parts.firstIndex(of: "details"), index + 1 < parts.count {
+                let identifier = parts[index + 1]
+                let tracks = try await archiveTracks(identifier)
+                return .playable(title: clean(identifier), tracks: tracks)
+            }
+        }
+        return .unsupported
     }
 
     /// Прибирає з назви файлу зайве: розширення, підкреслення, дужки.

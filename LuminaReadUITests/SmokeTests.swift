@@ -220,10 +220,12 @@ final class SmokeTests: XCTestCase {
 
         tap(app.navigationBars.buttons["Знайти аудіокнигу в інтернеті"], "пошук аудіокниги")
         expect(app.buttons["Шукати на YouTube"], "кнопка YouTube")
+        expect(app.buttons["Шукати в Spotify"], "кнопка Spotify")
+        expect(app.buttons["Шукати в Google"], "кнопка Google")
         pause(10)
         snap("40-audio-search")
-        // Перший знайдений запис: рядок кнопки містить назву джерела.
-        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "LibriVox")).firstMatch
+        // Перший знайдений запис: рядок має власний ідентифікатор (назва джерела є ще й у фільтрі).
+        let result = app.buttons.matching(identifier: "Результат аудіокниги").firstMatch
         expect(result, "результат пошуку LibriVox", timeout: 40)
         tap(result, "перший результат")
         expect(app.buttons["Закрити аудіокнигу з інтернету"], "панель аудіокниги з інтернету", timeout: 40)
@@ -259,6 +261,21 @@ final class SmokeTests: XCTestCase {
         tap(app.buttons["Готово"], "закрити цілі")
         expect(element("0 / 90", in: app), "нова денна ціль на картці")
         snap("54-goals-card")
+        assertRunning(app)
+    }
+
+    func test9Achievements() {
+        let app = launch()
+        tap(app.tabBars.buttons["Прогрес"], "вкладка прогресу")
+        // Картки досягнень внизу вкладки: гортаємо, поки не побачимо «Нічний читач».
+        let night = element("Нічний читач", in: app)
+        var swipes = 0
+        while !night.exists && swipes < 12 {
+            app.swipeUp()
+            swipes += 1
+        }
+        expect(night, "картка «Нічний читач»")
+        snap("60-achievements")
         assertRunning(app)
     }
 

@@ -54,39 +54,77 @@ struct TrophyCabinet: View {
         let byID = Dictionary(records.map { ($0.achievementID, $0) }, uniquingKeysWith: { first, _ in first })
         let unlocked = Achievement.all.filter { byID[$0.id]?.unlockedAt != nil }.count
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Досягнення: \(unlocked) з \(Achievement.all.count)").font(.headline)
-            LazyVGrid(columns: [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)],
-                      spacing: 12) {
-                ForEach(Achievement.all) { achievement in
-                    badge(achievement, record: byID[achievement.id])
-                }
+            ForEach(Achievement.families, id: \.first?.family) { tiers in
+                card(tiers, byID: byID)
             }
         }
     }
 
-    private func badge(_ achievement: Achievement, record: AchievementRecord?) -> some View {
-        let isUnlocked = record?.unlockedAt != nil
-        return VStack(spacing: 6) {
-            Image(systemName: achievement.symbol)
-                .font(.title)
-                .foregroundStyle(isUnlocked ? Color.yellow : Color.gray)
-                .frame(height: 36)
-            Text(achievement.title).font(.subheadline.bold()).multilineTextAlignment(.center)
-            Text(achievement.detail)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            ProgressView(value: record?.progress ?? 0)
-                .tint(isUnlocked ? Color.yellow : Color.accentColor)
-            if let date = record?.unlockedAt {
-                Text(date.formatted(date: .abbreviated, time: .omitted)).font(.caption2)
+    private func card(_ tiers: [Achievement], byID: [String: AchievementRecord]) -> some View {
+        let done = tiers.filter { byID[$0.id]?.unlockedAt != nil }
+        let current = done.last
+        let next = tiers.first { byID[$0.id]?.unlockedAt == nil }
+        let shown = current ?? tiers[0]
+        let progress = next.flatMap { byID[$0.id]?.progress } ?? 1
+        let reached = !done.isEmpty
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 16) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: shown.symbol)
+                        .font(.system(size: 38))
+                        .foregroundStyle(reached ? Color.yellow : Color.gray)
+                        .frame(width: 72, height: 72)
+                        .background((reached ? Color.yellow : Color.gray).opacity(0.15), in: Circle())
+                    if tiers.count > 1 {
+                        Text(reached ? shown.numeral : "—")
+                            .font(.caption.bold())
+                            .foregroundStyle(reached ? Color.black : Color.white)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(reached ? Color.yellow : Color.gray, in: Capsule())
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(shown.title).font(.title3.bold())
+                    Text(next?.detail ?? "Усі рівні пройдено").font(.subheadline).foregroundStyle(.secondary)
+                    if let date = current.flatMap({ byID[$0.id]?.unlockedAt }) {
+                        Text("Здобуто " + date.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            if next != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: progress).tint(Color.accentColor)
+                    if let next, tiers.count > 1 {
+                        Text("До рівня \(next.numeral): \(Int(progress * 100)) %")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if tiers.count > 1 {
+                HStack(spacing: 8) {
+                    ForEach(tiers) { tier in
+                        let got = byID[tier.id]?.unlockedAt != nil
+                        Text(tier.numeral)
+                            .font(.footnote.bold())
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .foregroundStyle(got ? Color.black : Color.secondary)
+                            .background(got ? Color.yellow : Color.gray.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
             }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
-        .opacity(isUnlocked ? 1 : 0.75)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .opacity(reached ? 1 : 0.8)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(shown.title). \(next?.detail ?? "Усі рівні пройдено")")
     }
 }

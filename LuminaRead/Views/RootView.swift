@@ -70,7 +70,8 @@ struct AchievementBanner: View {
                 .rotationEffect(.degrees(appeared ? 0 : -90))
                 .symbolEffect(.bounce, value: appeared)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Нове досягнення!").font(.caption).foregroundStyle(.secondary)
+                Text(achievement.level > 1 ? "Новий рівень!" : "Нове досягнення!")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text(achievement.title).font(.headline)
                 Text(achievement.detail).font(.caption)
             }
