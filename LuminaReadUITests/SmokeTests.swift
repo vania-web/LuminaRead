@@ -234,6 +234,34 @@ final class SmokeTests: XCTestCase {
         assertRunning(app)
     }
 
+    func test8Goals() {
+        let app = launch()
+        tap(app.tabBars.buttons["Прогрес"], "вкладка прогресу")
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Сьогодні")).firstMatch
+        tap(card, "картка цілей")
+        expect(element("Рекомендовані набори", in: app), "список рекомендованих наборів")
+        snap("50-goals")
+
+        let daily = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Читаю щодня")).firstMatch
+        tap(daily, "набір «Читаю щодня»")
+        pause(1)
+        snap("51-goals-daily-preset")
+
+        tap(app.buttons["Зберегти набір цілей"], "зберегти набір")
+        let field = app.alerts.textFields.firstMatch
+        expect(field, "поле назви набору")
+        field.typeText("Test")
+        snap("52-goals-name")
+        tap(app.alerts.buttons["Зберегти"], "підтвердити назву")
+        expect(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Test")).firstMatch, "власний набір у списку")
+        snap("53-goals-custom")
+
+        tap(app.buttons["Готово"], "закрити цілі")
+        expect(element("0 / 90", in: app), "нова денна ціль на картці")
+        snap("54-goals-card")
+        assertRunning(app)
+    }
+
     // MARK: - Допоміжне
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {

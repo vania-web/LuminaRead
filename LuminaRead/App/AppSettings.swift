@@ -90,7 +90,7 @@ enum ReaderDisplayMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum GoalKind: String, CaseIterable, Identifiable {
+enum GoalKind: String, CaseIterable, Identifiable, Codable {
     case minutes, pages
 
     var id: String { rawValue }
@@ -119,6 +119,14 @@ final class AppSettings {
     var goalKind: GoalKind { didSet { defaults.set(goalKind.rawValue, forKey: "goalKind") } }
     var goalValue: Int { didSet { defaults.set(goalValue, forKey: "goalValue") } }
     var yearlyBookGoal: Int { didSet { defaults.set(yearlyBookGoal, forKey: "yearlyBookGoal") } }
+    /// Хвилини читання на тиждень; 0 — ціль вимкнено.
+    var weeklyMinutesGoal: Int { didSet { defaults.set(weeklyMinutesGoal, forKey: "weeklyMinutesGoal") } }
+    /// Книг на тиждень; 0 — ціль вимкнено.
+    var weeklyBookGoal: Int { didSet { defaults.set(weeklyBookGoal, forKey: "weeklyBookGoal") } }
+    /// Власні набори цілей користувача.
+    var customGoalPresets: [GoalPreset] {
+        didSet { defaults.set(try? JSONEncoder().encode(customGoalPresets), forKey: "customGoalPresets") }
+    }
     var libraryShowsGrid: Bool { didSet { defaults.set(libraryShowsGrid, forKey: "libraryShowsGrid") } }
     var pdfShowsOriginal: Bool { didSet { defaults.set(pdfShowsOriginal, forKey: "pdfShowsOriginal") } }
     /// Книга гортається сторінками з анімацією; інакше — суцільна стрічка.
@@ -142,6 +150,10 @@ final class AppSettings {
         goalKind = GoalKind(rawValue: d.string(forKey: "goalKind") ?? "") ?? .minutes
         goalValue = d.object(forKey: "goalValue") as? Int ?? 20
         yearlyBookGoal = d.object(forKey: "yearlyBookGoal") as? Int ?? 12
+        weeklyMinutesGoal = d.object(forKey: "weeklyMinutesGoal") as? Int ?? 0
+        weeklyBookGoal = d.object(forKey: "weeklyBookGoal") as? Int ?? 0
+        customGoalPresets = d.data(forKey: "customGoalPresets")
+            .flatMap { try? JSONDecoder().decode([GoalPreset].self, from: $0) } ?? []
         libraryShowsGrid = d.object(forKey: "libraryShowsGrid") as? Bool ?? true
         pdfShowsOriginal = d.object(forKey: "pdfShowsOriginal") as? Bool ?? true
         pageTurning = d.object(forKey: "pageTurning") as? Bool ?? true

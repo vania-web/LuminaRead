@@ -76,11 +76,12 @@ struct BookRow: View {
     }
 }
 
-/// Кільце денної цілі, серія та річна ціль на головному екрані.
+/// Кільце денної цілі, серія, тижнева та річна цілі на головному екрані; дотик відкриває редагування.
 struct TodaySummaryCard: View {
     @Environment(AppModel.self) private var app
     @Query private var sessions: [ReadingSession]
     @Query private var books: [BookRecord]
+    @State private var editing = false
 
     var body: some View {
         let settings = app.settings
@@ -89,24 +90,41 @@ struct TodaySummaryCard: View {
         let fraction = Statistics.goalFraction(today, kind: settings.goalKind, value: settings.goalValue)
         let streak = Statistics.currentStreak(totals, kind: settings.goalKind, value: settings.goalValue)
         let year = Statistics.interval(for: .year)
+        let week = Statistics.interval(for: .week)
         let finished = books.filter { book in book.finishedAt.map(year.contains) ?? false }.count
+        let weekBooks = books.filter { book in book.finishedAt.map(week.contains) ?? false }.count
+        let weekMinutes = Int(totals.filter { week.contains($0.key) }.values.reduce(0) { $0 + $1.seconds } / 60)
         let done = settings.goalKind == .minutes ? (today?.seconds ?? 0) / 60 : (today?.pages ?? 0)
 
-        HStack(spacing: 18) {
-            GoalRing(fraction: fraction, lineWidth: 11)
-                .frame(width: 76, height: 76)
-                .overlay { Text("\(Int(min(fraction, 9.99) * 100))%").font(.footnote.bold()) }
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Сьогодні: \(Int(done)) / \(settings.goalValue) \(settings.goalKind.unit)")
-                    .font(.headline)
-                Text("🔥 Серія: \(Formatting.plural(streak, "день", "дні", "днів"))")
-                Text("📚 За рік: \(finished) з \(settings.yearlyBookGoal)")
+        Button { editing = true } label: {
+            HStack(spacing: 18) {
+                GoalRing(fraction: fraction, lineWidth: 11)
+                    .frame(width: 76, height: 76)
+                    .overlay { Text("\(Int(min(fraction, 9.99) * 100))%").font(.footnote.bold()) }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Сьогодні: \(Int(done)) / \(settings.goalValue) \(settings.goalKind.unit)")
+                        .font(.headline)
+                    Text("🔥 Серія: \(Formatting.plural(streak, "день", "дні", "днів"))")
+                    if settings.weeklyMinutesGoal > 0 {
+                        Text("🗓 Тиждень: \(weekMinutes) / \(settings.weeklyMinutesGoal) хв")
+                    }
+                    if settings.weeklyBookGoal > 0 {
+                        Text("📖 Книг за тиждень: \(weekBooks) з \(settings.weeklyBookGoal)")
+                    }
+                    Text("📚 За рік: \(finished) з \(settings.yearlyBookGoal)")
+                }
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
             }
-            .font(.subheadline)
-            Spacer(minLength: 0)
+            .padding()
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+            .contentShape(Rectangle())
         }
-        .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .buttonStyle(.plain)
+        .accessibilityHint("Відкриває налаштування цілей")
+        .sheet(isPresented: $editing) { GoalsSheet(settings: settings) }
     }
 }
 

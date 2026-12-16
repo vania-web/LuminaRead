@@ -47,25 +47,6 @@ struct HeatmapView: View {
     }
 }
 
-struct GoalEditor: View {
-    @Bindable var settings: AppSettings
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Цілі").font(.headline)
-            Picker("Денна ціль", selection: $settings.goalKind) {
-                ForEach(GoalKind.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Stepper("Щодня: \(settings.goalValue) \(settings.goalKind.unit)",
-                    value: $settings.goalValue, in: 5...300, step: 5)
-            Stepper("Книг на рік: \(settings.yearlyBookGoal)", value: $settings.yearlyBookGoal, in: 1...200)
-        }
-        .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
 struct TrophyCabinet: View {
     let records: [AchievementRecord]
 
