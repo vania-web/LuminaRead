@@ -229,13 +229,9 @@ final class ReaderModel {
         app.library.save()
     }
 
-    func rotatePDF(by degrees: Int, allLandscape: Bool) {
+    func rotatePDF(by degrees: Int, scope: PDFRotationScope) {
         guard let pdf else { return }
-        if allLandscape {
-            pdf.rotateLandscapePages(by: degrees)
-        } else {
-            pdf.rotate(page: pdfPage, by: degrees)
-        }
+        pdf.rotate(scope, from: pdfPage, by: degrees)
         pdfRevision = pdf.revision
     }
 

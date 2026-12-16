@@ -62,6 +62,7 @@ final class AudiobookPlayer {
     @ObservationIgnored var onListened: ((UUID, Double, Int) -> Void)?
     @ObservationIgnored var onPositionChanged: ((UUID, Int, Int, Double) -> Void)?
     @ObservationIgnored var onStopped: (() -> Void)?
+    @ObservationIgnored var onStarted: (() -> Void)?
 
     private let settings: AppSettings
     private let translation: TranslationService
@@ -102,6 +103,7 @@ final class AudiobookPlayer {
     // MARK: - Керування
 
     func start(_ document: BookDocument, bookID: UUID, chapter: Int, segment: Int, cover: Data?) {
+        onStarted?()
         if state == .playing { reportListening(words: 0) }
         silence()
         self.document = document

@@ -33,6 +33,7 @@ struct ReaderView: View {
     @State private var showingContents = false
     @State private var showingAppearance = false
     @State private var showingNavigator = false
+    @State private var showingAudioSearch = false
     @State private var isVisible = false
 
     init(model: ReaderModel) {
@@ -82,6 +83,9 @@ struct ReaderView: View {
             .sheet(isPresented: $showingNavigator) {
                 PageNavigatorSheet(page: pageNumber.index, count: pageNumber.count,
                                    session: showsOriginalPDF ? model.pdf : nil, onSelect: selectPage)
+            }
+            .sheet(isPresented: $showingAudioSearch) {
+                AudioSearchSheet(bookID: model.book.id, bookTitle: model.book.title)
             }
             .task { await model.load() }
             .task(id: isOnLastPage) {
@@ -339,6 +343,9 @@ struct ReaderView: View {
                 Label("Аудіокнига", systemImage: isListening ? "headphones.circle.fill" : "headphones")
             }
             .disabled((model.document?.totalSegments ?? 0) == 0)
+            Button { showingAudioSearch = true } label: {
+                Label("Знайти аудіокнигу в інтернеті", systemImage: "globe")
+            }
             displayMenu
             Button { showingAppearance = true } label: {
                 Label("Вигляд", systemImage: "textformat.size")
@@ -381,8 +388,17 @@ struct ReaderView: View {
         }
     }
 
-    @ViewBuilder
     private var bottomBar: some View {
+        VStack(spacing: 0) {
+            if app.external.bookID == model.book.id {
+                ExternalAudioBar()
+            }
+            readerBar
+        }
+    }
+
+    @ViewBuilder
+    private var readerBar: some View {
         if isListening {
             AudioControlBar(language: model.document?.languageCode ?? "en")
         } else if model.document != nil && (showsOriginalPDF || isPaged) {
@@ -390,7 +406,7 @@ struct ReaderView: View {
                 page: pageNumber.index,
                 count: pageNumber.count,
                 isBookmarked: !model.visibleBookmarks(originalPDF: showsOriginalPDF, paged: isPaged).isEmpty,
-                onRotate: showsOriginalPDF ? { model.rotatePDF(by: $0, allLandscape: $1) } : nil,
+                onRotate: showsOriginalPDF ? { model.rotatePDF(by: $0, scope: $1) } : nil,
                 onSelect: selectPage,
                 onBookmark: { model.toggleBookmark(originalPDF: showsOriginalPDF, paged: isPaged) },
                 onNavigator: { showingNavigator = true }

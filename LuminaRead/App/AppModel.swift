@@ -15,6 +15,8 @@ final class AppModel {
     let broker: AppleTranslationBroker
     let translation: TranslationService
     let player: AudiobookPlayer
+    /// Аудіокнига з інтернету (LibriVox, Internet Archive).
+    let external = ExternalAudioPlayer()
     let tracker: SessionTracker
     let achievements: AchievementEngine
     let library: LibraryService
@@ -60,7 +62,16 @@ final class AppModel {
     }
 
     private func connect() {
-        tracker.isAudioPlaying = { [weak self] in self?.player.state == .playing }
+        tracker.isAudioPlaying = { [weak self] in
+            self?.player.state == .playing || self?.external.isPlaying == true
+        }
+        // Одночасно звучить лише одне: або синтез мовлення, або запис з інтернету.
+        player.onStarted = { [weak self] in self?.external.stop() }
+        external.onStarted = { [weak self] in self?.player.stop() }
+        external.onListened = { [weak self] bookID, seconds, words in
+            self?.tracker.recordListening(bookID: bookID, seconds: seconds, words: words)
+        }
+        external.onStopped = { [weak self] in self?.tracker.flush() }
         player.onListened = { [weak self] bookID, seconds, words in
             self?.tracker.recordListening(bookID: bookID, seconds: seconds, words: words)
         }
@@ -88,6 +99,8 @@ final class AppModel {
 
     func delete(_ book: BookRecord) {
         if player.bookID == book.id { player.stop() }
+        if external.bookID == book.id { external.stop() }
+        ExternalAudioPlayer.forget(book.id)
         if activeBookID == book.id { activeBookID = nil }
         library.delete(book)
     }

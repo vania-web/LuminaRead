@@ -180,6 +180,60 @@ final class SmokeTests: XCTestCase {
         assertRunning(app)
     }
 
+    func test6PDFRotation() {
+        let app = launch(["-debugPDF", "YES"])
+        openBook("Тестовий PDF", in: app)
+        let number = app.buttons["Номер сторінки"]
+        expect(number, "номер сторінки PDF")
+        pause(3)
+        snap("30-rotate-before")
+
+        // Утримання кнопки повороту відкриває варіанти; «усі сторінки» повертають і сусідні.
+        let rotate = app.buttons["Повернути сторінку"]
+        expect(rotate, "кнопка повороту")
+        rotate.press(forDuration: 1.2)
+        pause(1)
+        snap("31-rotate-menu")
+        tap(app.buttons["Усі сторінки — праворуч"], "усі сторінки праворуч")
+        pause(3)
+        snap("32-rotate-all-first")
+        tap(app.buttons["Наступна сторінка"], "наступна сторінка")
+        pause(3)
+        snap("33-rotate-all-second")
+
+        // Із другої сторінки: ця й наступні — ліворуч (перша лишається як є).
+        rotate.press(forDuration: 1.2)
+        tap(app.buttons["Ця й наступні — ліворуч"], "ця й наступні ліворуч")
+        pause(3)
+        snap("34-rotate-following")
+        tap(app.buttons["Попередня сторінка"], "назад на першу")
+        pause(3)
+        snap("35-rotate-first-kept")
+        XCTAssertEqual(number.label, "1 із 6")
+        assertRunning(app)
+    }
+
+    func test7AudioSearch() {
+        let app = launch()
+        openBook("Wonderland", in: app)
+        expect(text("Alice was beginning", in: app), "текст англійської книги")
+
+        tap(app.navigationBars.buttons["Знайти аудіокнигу в інтернеті"], "пошук аудіокниги")
+        expect(app.buttons["Шукати на YouTube"], "кнопка YouTube")
+        pause(10)
+        snap("40-audio-search")
+        // Перший знайдений запис: рядок кнопки містить назву джерела.
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "LibriVox")).firstMatch
+        expect(result, "результат пошуку LibriVox", timeout: 40)
+        tap(result, "перший результат")
+        expect(app.buttons["Закрити аудіокнигу з інтернету"], "панель аудіокниги з інтернету", timeout: 40)
+        pause(15)
+        snap("41-audio-playing")
+        expect(app.buttons["Пауза"], "відтворення йде")
+        tap(app.buttons["Закрити аудіокнигу з інтернету"], "закрити плеєр")
+        assertRunning(app)
+    }
+
     // MARK: - Допоміжне
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {

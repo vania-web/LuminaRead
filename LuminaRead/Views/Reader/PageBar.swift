@@ -8,7 +8,7 @@ struct PageBar: View {
     let count: Int
     let isBookmarked: Bool
     /// Лише для оригіналу PDF.
-    let onRotate: ((Int, Bool) -> Void)?
+    let onRotate: ((Int, PDFRotationScope) -> Void)?
     let onSelect: (Int) -> Void
     let onBookmark: () -> Void
     let onNavigator: () -> Void
@@ -17,16 +17,28 @@ struct PageBar: View {
         HStack(spacing: 4) {
             if let onRotate {
                 Menu {
-                    Button { onRotate(270, false) } label: { Label("Повернути ліворуч", systemImage: "rotate.left") }
-                    Button { onRotate(90, false) } label: { Label("Повернути праворуч", systemImage: "rotate.right") }
-                    Button { onRotate(270, true) } label: {
+                    Button { onRotate(270, .page) } label: { Label("Ця сторінка — ліворуч", systemImage: "rotate.left") }
+                    Button { onRotate(90, .page) } label: { Label("Ця сторінка — праворуч", systemImage: "rotate.right") }
+                    Button { onRotate(270, .following) } label: {
+                        Label("Ця й наступні — ліворуч", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                    Button { onRotate(90, .following) } label: {
+                        Label("Ця й наступні — праворуч", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                    Button { onRotate(270, .all) } label: {
+                        Label("Усі сторінки — ліворуч", systemImage: "square.stack")
+                    }
+                    Button { onRotate(90, .all) } label: {
+                        Label("Усі сторінки — праворуч", systemImage: "square.stack")
+                    }
+                    Button { onRotate(270, .landscape) } label: {
                         Label("Усі горизонтальні — ліворуч", systemImage: "rectangle.portrait.rotate")
                     }
                 } label: {
                     icon("rotate.left")
                 } primaryAction: {
                     // Дотик одразу повертає; утримання відкриває решту варіантів.
-                    onRotate(270, false)
+                    onRotate(270, .page)
                 }
                 .accessibilityLabel("Повернути сторінку")
             }

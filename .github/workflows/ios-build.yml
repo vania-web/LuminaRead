@@ -48,9 +48,15 @@ jobs:
           sampler=$!
           trap 'kill $sampler 2>/dev/null || true' EXIT
           set -o pipefail
+          # Кілька тестів можна задати через кому.
+          args=()
+          IFS=',' read -ra tests <<< "$ONLY"
+          for name in "${tests[@]}"; do
+            [ -n "$name" ] && args+=("-only-testing:LuminaReadUITests/SmokeTests/$name")
+          done
           xcodebuild test -project LuminaRead.xcodeproj -scheme LuminaRead \
             -destination "id=$udid" -resultBundlePath build/Smoke.xcresult \
-            ${ONLY:+"-only-testing:LuminaReadUITests/SmokeTests/$ONLY"}
+            "${args[@]}"
       - name: Export screenshots
         if: always()
         run: |

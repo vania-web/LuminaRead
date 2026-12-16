@@ -9,6 +9,11 @@ struct PDFMark: Equatable {
     let color: HighlightColor
 }
 
+/// Які сторінки повертає команда повороту.
+enum PDFRotationScope {
+    case page, following, all, landscape
+}
+
 /// Відкритий PDF: сторінки з виправленим поворотом.
 @MainActor
 final class PDFSession {
@@ -87,6 +92,25 @@ final class PDFSession {
 
     func rotate(page index: Int, by degrees: Int) {
         manual[index] = ((manual[index] ?? 0) + degrees + 360) % 360
+        save()
+    }
+
+    /// Повертає потрібні сторінки відносно сторінки `current`.
+    func rotate(_ scope: PDFRotationScope, from current: Int, by degrees: Int) {
+        switch scope {
+        case .page:
+            rotate(page: current, by: degrees)
+        case .following:
+            turn(Array(max(0, current)..<count), by: degrees)
+        case .all:
+            turn(Array(0..<count), by: degrees)
+        case .landscape:
+            rotateLandscapePages(by: degrees)
+        }
+    }
+
+    private func turn(_ indices: [Int], by degrees: Int) {
+        for index in indices { manual[index] = ((manual[index] ?? 0) + degrees + 360) % 360 }
         save()
     }
 
