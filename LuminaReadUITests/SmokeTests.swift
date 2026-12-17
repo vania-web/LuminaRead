@@ -185,6 +185,13 @@ final class SmokeTests: XCTestCase {
         openBook("Тестовий PDF", in: app)
         let number = app.buttons["Номер сторінки"]
         expect(number, "номер сторінки PDF")
+        // Позиція читання зберігається між запусками: починаємо тест з першої сторінки.
+        var back = 0
+        while number.label != "1 із 6" && back < 6 {
+            app.buttons["Попередня сторінка"].tap()
+            pause(2)
+            back += 1
+        }
         pause(3)
         snap("30-rotate-before")
 
