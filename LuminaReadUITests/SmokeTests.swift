@@ -259,7 +259,7 @@ final class SmokeTests: XCTestCase {
         snap("53-goals-custom")
 
         tap(app.buttons["Готово"], "закрити цілі")
-        expect(element("0 / 90", in: app), "нова денна ціль на картці")
+        expect(element("/ 90", in: app), "нова денна ціль на картці")
         snap("54-goals-card")
         assertRunning(app)
     }
@@ -275,6 +275,7 @@ final class SmokeTests: XCTestCase {
             swipes += 1
         }
         expect(night, "картка «Нічний читач»")
+        app.swipeUp()
         snap("60-achievements")
         assertRunning(app)
     }

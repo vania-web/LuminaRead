@@ -185,6 +185,7 @@ struct AudioSearchSheet: View {
                 }
                 ForEach(filtered) { result in
                     Button { Task { await open(result) } } label: { row(result) }
+                        .buttonStyle(.plain)
                         .disabled(openingID != nil)
                         .accessibilityIdentifier("Результат аудіокниги")
                 }
