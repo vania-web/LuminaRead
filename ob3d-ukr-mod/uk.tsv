@@ -1,0 +1,133 @@
+# English<TAB>Ukrainian. The English text must match the game exactly, including spaces.
+# Main menu and general
+Recorded fights..	Записані бої..
+Career Mode	Кар'єра
+Multiplayer	Мережева гра
+Settings..	Налаштування..
+Settings	Налаштування
+Exit game	Вийти з гри
+New Game	Нова гра
+New game	Нова гра
+Load Game	Завантажити гру
+Exit career mode	Вийти з кар'єри
+Are you sure?	Ви впевнені?
+Cancel	Скасувати
+Delete	Видалити
+Delete game	Видалити гру
+Do you want to save this fight?	Зберегти цей бій?
+Save fight?	Зберегти бій?
+Don't you need a name?	А як щодо імені?
+Edit name	Змінити ім'я
+No name	Без імені
+New element	Новий елемент
+Select fight	Виберіть бій
+View fight	Переглянути бій
+Send	Надіслати
+Update	Оновити
+Accept	Прийняти
+Decline	Відхилити
+Challenge	Виклик
+Champion	Чемпіон
+Champion:	Чемпіон:
+Not ranked	Без рейтингу
+RECENT RESULTS	ОСТАННІ РЕЗУЛЬТАТИ
+Victory	Перемога
+STAMINA	ВИТРИВАЛІСТЬ
+REACH	ДІСТАНЦІЯ
+BODY	КОРПУС
+Health	Здоров'я
+Timer	Таймер
+Skip	Пропустити
+# Career and training
+Select Opponent	Вибрати суперника
+Training	Тренування
+My stats	Моя статистика
+Shadow boxing	Бій з тінню
+Heavybag	Боксерський мішок
+Sparring	Спаринг
+Leave training	Завершити тренування
+# Settings
+Audience background volume	Гучність фону залу
+Audience reaction volume	Гучність реакції залу
+Master volume	Загальна гучність
+Menu music	Музика в меню
+Gui volume	Гучність інтерфейсу
+Fight volume	Гучність бою
+Sounds enabled	Звук увімкнено
+Enable shadows	Увімкнути тіні
+Motion blur	Розмиття руху
+Camera speed	Швидкість камери
+Use lbs/inches/feet	Фунти/дюйми/фути
+Windows mode (requires restart)	Режим вікна (потрібен перезапуск)
+Windowed	У вікні
+Manual	Вручну
+Pivot limit degrees	Межа повороту, градуси
+# Boxer editor
+Create new boxer	Створити боксера
+Custom  name	Власне  ім'я
+Arms length 	Довжина рук
+Arms width	Товщина рук
+Body height	Висота тулуба
+Body width	Ширина тулуба
+Legs height	Довжина ніг
+Legs width	Товщина ніг
+Height	Зріст
+Beard color	Колір бороди
+Belt color	Колір пояса
+Gloves color	Колір рукавичок
+Hair color	Колір волосся
+Skin tone	Колір шкіри
+Trunks color	Колір трусів
+Select style	Виберіть стиль
+Or select from base styles	Або виберіть базовий стиль
+Stance type	Тип стійки
+Squared stance	Фронтальна стійка
+Bladed stance	Бокова стійка
+# Multiplayer
+Current fights	Поточні бої
+Close server	Закрити сервер
+Connected	З'єднано
+Connecting..	З'єднання..
+Disconnected	Від'єднано
+Join server	Приєднатися
+Leave server	Покинути сервер
+Login failed	Не вдалося увійти
+Manage server	Керування сервером
+My Boxers	Мої боксери
+My server	Мій сервер
+Quit multiplayer	Вийти з мережевої гри
+Server joined	Ви на сервері
+Server message	Повідомлення сервера
+Servers	Сервери
+Start own server	Створити свій сервер
+Users online	Гравців онлайн
+Max fights	Макс. боїв
+Port available	Порт доступний
+Port not confirmed	Порт не підтверджено
+Checking port..	Перевірка порту..
+Could not download style	Не вдалося завантажити стиль
+Style downloaded	Стиль завантажено
+Close window	Закрити вікно
+Player 1	Гравець 1
+Player 2	Гравець 2
+# Cameras
+Change camera	Змінити камеру
+Back camera	Камера ззаду
+First person #1	Від першої особи №1
+First person #2	Від першої особи №2
+Fly around camera	Камера обльоту
+Right side camera close	Праворуч, близько
+Right side camera far	Праворуч, далеко
+Side camera close	Збоку, близько
+Side camera far	Збоку, далеко
+Top camera	Камера зверху
+Toggle slowmotion	Уповільнення
+# Headings and buttons passed straight to the UI
+@Graphics	Графіка
+@Sound	Звук
+@Misc	Інше
+@Gameplay	Ігровий процес
+@Back	Назад
+Edit styles	Редагувати стилі
+Controls	Керування
+Resume	Продовжити
